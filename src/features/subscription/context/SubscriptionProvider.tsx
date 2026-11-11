@@ -26,11 +26,51 @@ import { authActions } from "@features/auth/context/slice";
 export const SUBSCRIPTION_IDS = {
   REVENUE_CAT_MONTHLY_PACKAGE: "$rc_monthly",
   PREMIUM_ENTITLEMENT: "Premium access",
+  IOS_STANDARD_PRODUCT: "premium_monthly_ios",
+  IOS_PROMO_PRODUCT: "premium_monthly_tirla_ios",
+  IOS_FREE_TRIAL_PRODUCT: "premium_monthly_free_tirla_ios",
   IOS_TRIAL_PRODUCT: "premium_monthly_ios",
   PREMIUM_PLAN_NAME: "Premium",
-  PARTNER_PROMOTION_PRODUCT: "fg_partner_promotion",
-  PARTNER_PROMOTION_OFFER_ANDROID: "partner-offer",
+  PARTNER_PROMOTION_OFFER_ANDROID: "promo-offer",
+  TRIAL_OFFER_ANDROID: "fg-trial-offer",
 } as const;
+
+export type KnownPromoOfferType =
+  | "PARTNER_999"
+  | "FREE_WEEK"
+  | "PROMO_MONTH_499"
+  | "FREE_TRIAL_WEEK";
+export type PromoOfferType = KnownPromoOfferType | (string & {});
+
+export interface OfferIdentifiers {
+  androidOfferId?: string;
+  iosDiscountId?: string;
+  iosProductId?: string;
+  packageId?: string;
+}
+
+export const STORE_OFFERS: Record<string, OfferIdentifiers> = {
+  PARTNER_999: {
+    androidOfferId: "promo-offer",
+    iosDiscountId: "partner_offer_999",
+    iosProductId: "premium_monthly_tirla_ios",
+  },
+  PROMO_MONTH_499: {
+    androidOfferId: "promo-offer",
+    iosDiscountId: "partner_offer_999",
+    iosProductId: "premium_monthly_tirla_ios",
+  },
+  FREE_WEEK: {
+    androidOfferId: "fg-trial-offer",
+    iosDiscountId: "fg-trial-offer",
+    iosProductId: "premium_monthly_free_tirla_ios",
+  },
+  FREE_TRIAL_WEEK: {
+    androidOfferId: "fg-trial-offer",
+    iosDiscountId: "fg-trial-offer",
+    iosProductId: "premium_monthly_free_tirla_ios",
+  },
+};
 
 export interface TrialEligibility {
   status: INTRO_ELIGIBILITY_STATUS;
@@ -52,6 +92,10 @@ interface SubscriptionContextType {
   trialEligibility: TrialEligibility;
   purchasePackage: (pack: PurchasesPackage) => Promise<void>;
   purchasePartnerPromotion: () => Promise<CustomerInfo>;
+  purchaseOffer: (
+    offerType: PromoOfferType,
+    storeIdentifiers?: OfferIdentifiers
+  ) => Promise<CustomerInfo>;
   restorePurchases: () => Promise<CustomerInfo | null>;
   refreshCustomerInfo: () => Promise<CustomerInfo | null>;
   presentCodeRedemption: (promoCode?: string) => Promise<void>;
@@ -236,14 +280,30 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     async (pack: PurchasesPackage) => {
       setIsPurchasing(true);
       try {
+        if (Platform.OS === "android" && pack.product.subscriptionOptions?.length) {
+          // Select the standard base plan option without a free trial or promo phase
+          const baseOption = pack.product.subscriptionOptions.find(
+            (opt: SubscriptionOption) =>
+              !opt.freePhase &&
+              !opt.pricingPhases?.some((phase) => phase.price.amountMicros === 0) &&
+              !opt.id.toLowerCase().includes("trial") &&
+              !opt.id.toLowerCase().includes("promo")
+          );
+
+          if (baseOption) {
+            const result = await Purchases.purchaseSubscriptionOption(baseOption);
+            setCustomerInfo(result.customerInfo);
+            updateSubscriptionStatus(result.customerInfo);
+            return;
+          }
+        }
         const result = await Purchases.purchasePackage(pack);
         setCustomerInfo(result.customerInfo);
         updateSubscriptionStatus(result.customerInfo);
       } catch (error: unknown) {
         const purchaseError = error as { userCancelled?: boolean };
-        if (!purchaseError?.userCancelled) {
-          console.error("Error purchasing package:", error);
-          //throw error;
+        if (purchaseError?.userCancelled) {
+          console.error("[Subscription] ❌ Error purchasing package:", error);
         }
         throw error;
       } finally {
@@ -253,127 +313,199 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     [updateSubscriptionStatus]
   );
 
+  const purchaseOffer = useCallback(
+    async (
+      offerType: PromoOfferType,
+      storeIdentifiers?: OfferIdentifiers
+    ): Promise<CustomerInfo> => {
+      setIsPurchasing(true);
+      try {
+        const monthlyPackage = offerings?.current?.availablePackages.find(
+          (pkg) => pkg.identifier === SUBSCRIPTION_IDS.REVENUE_CAT_MONTHLY_PACKAGE
+        );
+
+        const androidTargetOfferId =
+          storeIdentifiers?.androidOfferId ||
+          STORE_OFFERS[offerType]?.androidOfferId ||
+          SUBSCRIPTION_IDS.PARTNER_PROMOTION_OFFER_ANDROID;
+
+        const iosTargetDiscountId =
+          storeIdentifiers?.iosDiscountId ||
+          STORE_OFFERS[offerType]?.iosDiscountId;
+
+        const iosTargetProductId =
+          storeIdentifiers?.iosProductId ||
+          STORE_OFFERS[offerType]?.iosProductId;
+
+        if (Platform.OS === "android") {
+          const matchesOption = (opt: SubscriptionOption): boolean => {
+            if (androidTargetOfferId) {
+              return (
+                opt.id === androidTargetOfferId ||
+                opt.id.endsWith(`:${androidTargetOfferId}`) ||
+                opt.id.includes(androidTargetOfferId) ||
+                opt.tags?.includes(androidTargetOfferId)
+              );
+            }
+            return false;
+          };
+
+          // 1. Try to find subscription option matching criteria in the monthly package
+          let targetOption: SubscriptionOption | null | undefined =
+            monthlyPackage?.product.subscriptionOptions?.find(matchesOption);
+
+          // 2. If it's FREE_WEEK, also check if there is an option with a free trial phase ($0)
+          if (!targetOption && offerType === "FREE_WEEK") {
+            targetOption = monthlyPackage?.product.subscriptionOptions?.find(
+              (opt: SubscriptionOption) =>
+                !!opt.freePhase ||
+                opt.pricingPhases?.some((p) => p.price.amountMicros === 0) ||
+                opt.id.toLowerCase().includes("trial") ||
+                opt.id.toLowerCase().includes("free")
+            );
+          }
+
+          // 3. Check across all available packages in the current offering
+          if (!targetOption) {
+            for (const pkg of offerings?.current?.availablePackages || []) {
+              const opt = pkg.product.subscriptionOptions?.find(
+                (o: SubscriptionOption) =>
+                  matchesOption(o) ||
+                  (offerType === "FREE_WEEK" &&
+                    (!!o.freePhase ||
+                      o.pricingPhases?.some((p) => p.price.amountMicros === 0)))
+              );
+              if (opt) {
+                targetOption = opt;
+                break;
+              }
+            }
+          }
+
+          if (targetOption) {
+            const result = await Purchases.purchaseSubscriptionOption(targetOption);
+            setCustomerInfo(result.customerInfo);
+            updateSubscriptionStatus(result.customerInfo);
+            return result.customerInfo;
+          }
+
+          // 5. If FREE_WEEK and default option has a free phase
+          if (
+            offerType === "FREE_WEEK" &&
+            (monthlyPackage?.product.defaultOption?.freePhase ||
+              monthlyPackage?.product.defaultOption?.pricingPhases?.some(
+                (p) => p.price.amountMicros === 0
+              ))
+          ) {
+            const result = await Purchases.purchaseSubscriptionOption(
+              monthlyPackage.product.defaultOption
+            );
+            setCustomerInfo(result.customerInfo);
+            updateSubscriptionStatus(result.customerInfo);
+            return result.customerInfo;
+          }
+
+          console.error("[Subscription] ❌ Offer not found:", {
+            targetOfferId: androidTargetOfferId,
+            allAvailableOptions: monthlyPackage?.product.subscriptionOptions?.map((o) => o.id),
+          });
+
+          throw new Error(
+            `Offer "${androidTargetOfferId}" not found in Google Play. Please verify the Offer ID in Google Play Console.`
+          );
+        } else {
+          // 1. If a specific iOS product ID is targeted (e.g. premium_monthly_free_tirla_ios or premium_monthly_tirla_ios)
+          if (iosTargetProductId) {
+            let matchedPackage: PurchasesPackage | undefined =
+              offerings?.current?.availablePackages.find(
+                (pkg) =>
+                  pkg.product.identifier === iosTargetProductId ||
+                  pkg.identifier === storeIdentifiers?.packageId
+              );
+
+            if (!matchedPackage && offerings?.all) {
+              for (const offering of Object.values(offerings.all)) {
+                matchedPackage = offering.availablePackages.find(
+                  (pkg) => pkg.product.identifier === iosTargetProductId
+                );
+                if (matchedPackage) break;
+              }
+            }
+
+            if (matchedPackage) {
+              const result = await Purchases.purchasePackage(matchedPackage);
+              setCustomerInfo(result.customerInfo);
+              updateSubscriptionStatus(result.customerInfo);
+              return result.customerInfo;
+            }
+
+            // If not found in offerings as a package, fetch StoreKit product directly
+            try {
+              const products = await Purchases.getProducts([iosTargetProductId]);
+              if (products && products.length > 0) {
+                const storeProduct = products[0];
+                const result = await Purchases.purchaseStoreProduct(storeProduct);
+                setCustomerInfo(result.customerInfo);
+                updateSubscriptionStatus(result.customerInfo);
+                return result.customerInfo;
+              }
+            } catch (fetchErr) {
+              console.warn(
+                `[Subscription] Could not fetch store product ${iosTargetProductId}:`,
+                fetchErr
+              );
+            }
+          }
+
+          if (monthlyPackage && iosTargetDiscountId) {
+            const discount: PurchasesStoreProductDiscount | undefined =
+              monthlyPackage.product.discounts?.find(
+                (d) => d.identifier === iosTargetDiscountId || d.identifier === "fg_rc_trial" || d.identifier === "fg-trial-offer"
+              );
+
+            if (discount) {
+              const promotionalOffer: PurchasesPromotionalOffer | undefined =
+                await Purchases.getPromotionalOffer(monthlyPackage.product, discount);
+
+              if (promotionalOffer) {
+                const result = await Purchases.purchaseDiscountedProduct(
+                  monthlyPackage.product,
+                  promotionalOffer
+                );
+                setCustomerInfo(result.customerInfo);
+                updateSubscriptionStatus(result.customerInfo);
+                return result.customerInfo;
+              }
+            }
+          }
+
+          // Fallback to standard store product purchase
+          if (monthlyPackage) {
+            const result = await Purchases.purchaseStoreProduct(monthlyPackage.product);
+            setCustomerInfo(result.customerInfo);
+            updateSubscriptionStatus(result.customerInfo);
+            return result.customerInfo;
+          }
+
+          throw new Error("No subscription product available on App Store.");
+        }
+      } catch (error: unknown) {
+        const purchaseError = error as { userCancelled?: boolean };
+        if (purchaseError?.userCancelled) {
+
+          console.error("[Subscription] ❌ Error purchasing promotional offer:", error);
+        }
+        throw error;
+      } finally {
+        setIsPurchasing(false);
+      }
+    },
+    [offerings, updateSubscriptionStatus]
+  );
+
   const purchasePartnerPromotion = useCallback(async (): Promise<CustomerInfo> => {
-    setIsPurchasing(true);
-    try {
-      if (Platform.OS === "android") {
-        // Fetch products for partner promotion
-        const products = await Purchases.getProducts(
-          [SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT],
-          Purchases.PRODUCT_CATEGORY.SUBSCRIPTION
-        );
-
-        console.log(
-          "[RevenueCat] Fetched partner promotion products:",
-          products.map((p) => ({
-            identifier: p.identifier,
-            options: p.subscriptionOptions?.map((o) => ({ id: o.id, tags: o.tags })),
-          }))
-        );
-
-        // In Google Play Billing, identifier is formatted as `productId:basePlanId` (e.g. fg_partner_promotion:partner-promo)
-        const promoProduct =
-          products.find(
-            (p) =>
-              p.identifier === SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT ||
-              p.identifier.startsWith(`${SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT}:`) ||
-              p.identifier.includes(SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT)
-          ) || products[0];
-
-        if (!promoProduct) {
-          throw new Error(
-            `Product "${SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT}" not found in Google Play.`
-          );
-        }
-
-        // Search for the specific partner-offer option among subscription options
-        const partnerOption =
-          promoProduct.subscriptionOptions?.find(
-            (opt: SubscriptionOption) =>
-              opt.id === SUBSCRIPTION_IDS.PARTNER_PROMOTION_OFFER_ANDROID ||
-              opt.id.endsWith(`:${SUBSCRIPTION_IDS.PARTNER_PROMOTION_OFFER_ANDROID}`) ||
-              opt.id.includes(SUBSCRIPTION_IDS.PARTNER_PROMOTION_OFFER_ANDROID) ||
-              opt.tags?.includes(SUBSCRIPTION_IDS.PARTNER_PROMOTION_OFFER_ANDROID)
-          ) || promoProduct.defaultOption;
-
-        if (!partnerOption) {
-          throw new Error(
-            `Subscription offer "${SUBSCRIPTION_IDS.PARTNER_PROMOTION_OFFER_ANDROID}" not found.`
-          );
-        }
-
-        const result = await Purchases.purchaseSubscriptionOption(partnerOption);
-        setCustomerInfo(result.customerInfo);
-        updateSubscriptionStatus(result.customerInfo);
-        return result.customerInfo;
-      } else {
-        // iOS Implementation
-        const products = await Purchases.getProducts(
-          [SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT],
-          Purchases.PRODUCT_CATEGORY.SUBSCRIPTION
-        );
-
-        const promoProduct =
-          products.find(
-            (p) =>
-              p.identifier === SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT ||
-              p.identifier.startsWith(`${SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT}:`) ||
-              p.identifier.includes(SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT)
-          ) || products[0];
-
-        if (!promoProduct) {
-          throw new Error(
-            `Product "${SUBSCRIPTION_IDS.PARTNER_PROMOTION_PRODUCT}" not found in App Store.`
-          );
-        }
-
-        // Full iOS redemption structure/types alongside Android:
-        // TODO: Insert iOS App Store Offer Key / ID here
-        /*
-        const discountIdentifier = "TODO_IOS_APP_STORE_OFFER_ID"; // TODO: Insert iOS App Store Offer Key / ID here
-        const discount: PurchasesStoreProductDiscount | undefined =
-          promoProduct.discounts?.find(
-            (d) => d.identifier === discountIdentifier
-          );
-
-        if (!discount) {
-          throw new Error(
-            `iOS promotional discount offer "${discountIdentifier}" not found.`
-          );
-        }
-
-        const promotionalOffer: PurchasesPromotionalOffer | undefined =
-          await Purchases.getPromotionalOffer(promoProduct, discount);
-
-        if (!promotionalOffer) {
-          throw new Error("Failed to generate promotional offer for iOS.");
-        }
-
-        const result = await Purchases.purchaseDiscountedProduct(
-          promoProduct,
-          promotionalOffer
-        );
-        setCustomerInfo(result.customerInfo);
-        updateSubscriptionStatus(result.customerInfo);
-        return result.customerInfo;
-        */
-
-        // Fallback store product purchase until iOS App Store Offer Key / ID is configured
-        const result = await Purchases.purchaseStoreProduct(promoProduct);
-        setCustomerInfo(result.customerInfo);
-        updateSubscriptionStatus(result.customerInfo);
-        return result.customerInfo;
-      }
-    } catch (error: unknown) {
-      const purchaseError = error as { userCancelled?: boolean };
-      if (!purchaseError?.userCancelled) {
-        console.error("Error purchasing partner promotion:", error);
-      }
-      throw error;
-    } finally {
-      setIsPurchasing(false);
-    }
-  }, [updateSubscriptionStatus]);
+    return purchaseOffer("PARTNER_999");
+  }, [purchaseOffer]);
 
   const restorePurchases = useCallback(async () => {
     setIsRestoring(true);
@@ -409,6 +541,9 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       if (Platform.OS === "ios") {
         await Purchases.presentCodeRedemptionSheet();
+        const updatedInfo = await Purchases.getCustomerInfo();
+        setCustomerInfo(updatedInfo);
+        updateSubscriptionStatus(updatedInfo);
       } else if (Platform.OS === "android") {
         const cleanCode = promoCode?.trim();
         const url = cleanCode
@@ -420,7 +555,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       console.error("Error presenting code redemption:", error);
       throw error;
     }
-  }, []);
+  }, [updateSubscriptionStatus]);
 
   const value = useMemo(
     () => ({
@@ -433,6 +568,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       trialEligibility,
       purchasePackage,
       purchasePartnerPromotion,
+      purchaseOffer,
       restorePurchases,
       refreshCustomerInfo,
       presentCodeRedemption,
@@ -447,6 +583,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       trialEligibility,
       purchasePackage,
       purchasePartnerPromotion,
+      purchaseOffer,
       restorePurchases,
       refreshCustomerInfo,
       presentCodeRedemption,

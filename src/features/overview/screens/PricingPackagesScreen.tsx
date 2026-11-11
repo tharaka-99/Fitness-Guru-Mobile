@@ -18,6 +18,8 @@ import PageWrapper from "@components/app/PageWrapper";
 import PricingPackageCard from "../components/PricingPackageCard";
 import { theme } from "@utils/styles/theme";
 import useSubscription from "@features/subscription/hooks/useSubscription";
+import { SUBSCRIPTION_IDS } from "@features/subscription/context/SubscriptionProvider";
+import { ResolvedCouponOffer } from "@features/subscription/services/couponService";
 import Text from "@components/atoms/Text";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -38,6 +40,7 @@ import {
   WorkoutType,
 } from "@utils/types/types";
 import { hasPremiumAccess } from "@utils/helpers";
+import FullScreenLoader from "@components/atoms/FullScreenLoader";
 
 const { height: screenHeight } = Dimensions.get("window");
 
@@ -88,77 +91,95 @@ const useProfileSetup = () => {
       try {
         setIsLoading(true);
 
-        // Only create workout and meal plan if user has subscription
+        const hasWorkoutData =
+          gymData?.days?.exerciseDays &&
+          gymData.days.exerciseDays.length > 0 &&
+          gymData.days.exerciseDays.some(
+            (exerciseDay: ExerciseDay) =>
+              exerciseDay.exercises && exerciseDay.exercises.length > 0
+          );
+
+        const hasMealData =
+          gymData?.mealDetails &&
+          Object.keys(gymData.mealDetails).length > 0 &&
+          ((gymData.mealDetails?.breakfast?.length || 0) > 0 ||
+            (gymData.mealDetails?.lunch?.length || 0) > 0 ||
+            (gymData.mealDetails?.snack?.length || 0) > 0 ||
+            (gymData.mealDetails?.dinner?.length || 0) > 0);
+
+        // Only create workout and meal plan if user has subscription AND actual data to persist
         if (user?.subscription?.status) {
-          // Transform workout data - match the exact structure expected by API
-          const transformedDays: Workout = {
-            type: WorkoutType.SelfCreated,
-            exerciseDays:
-              gymData.days?.exerciseDays?.map((exerciseDay: ExerciseDay) => ({
-                day: exerciseDay.day,
-                exercises:
-                  exerciseDay.exercises?.map((exercise: Exercises) => ({
-                    order: exercise.order,
-                    exercise: {
-                      _id: exercise.exercise?._id,
-                      name: exercise.exercise?.name,
-                    },
-                    sets: exercise.sets,
-                    reps: exercise.reps,
-                    rest: exercise.rest,
-                  })) || [],
-              })) || [],
-          };
+          if (hasWorkoutData) {
+            const transformedDays: Workout = {
+              type: WorkoutType.SelfCreated,
+              exerciseDays:
+                gymData.days?.exerciseDays?.map((exerciseDay: ExerciseDay) => ({
+                  day: exerciseDay.day,
+                  exercises:
+                    exerciseDay.exercises?.map((exercise: Exercises) => ({
+                      order: exercise.order,
+                      exercise: {
+                        _id: exercise.exercise?._id,
+                        name: exercise.exercise?.name,
+                      },
+                      sets: exercise.sets,
+                      reps: exercise.reps,
+                      rest: exercise.rest,
+                    })) || [],
+                })) || [],
+            };
 
-          // Remove calPerUnit from meal items
-          const omitCalPerUnit = (mealArray: MealItemDto[]) =>
-            mealArray?.map(({ calPerUnit, ...rest }) => rest) || [];
-
-          const mealDetailsWithoutCalPerUnit = {
-            ...gymData.mealDetails,
-            breakfast: omitCalPerUnit(gymData.mealDetails?.breakfast || []),
-            lunch: omitCalPerUnit(gymData.mealDetails?.lunch || []),
-            snack: omitCalPerUnit(gymData.mealDetails?.snack || []),
-            dinner: omitCalPerUnit(gymData.mealDetails?.dinner || []),
-          };
-
-          try {
-            await createWorkout(transformedDays);
-            queryClient.invalidateQueries({ queryKey: ["workout"] });
-            queryClient.invalidateQueries({ queryKey: ["currentWorkout"] });
-          } catch (workoutError) {
-            console.error("❌ Workout creation failed:", workoutError);
-            throw workoutError;
+            try {
+              await createWorkout(transformedDays);
+              queryClient.invalidateQueries({ queryKey: ["workout"] });
+              queryClient.invalidateQueries({ queryKey: ["currentWorkout"] });
+            } catch (workoutError) {
+              console.warn("⚠️ Workout creation skipped or failed:", workoutError);
+            }
           }
 
-          try {
-            await createMealPlan(mealDetailsWithoutCalPerUnit);
-            queryClient.invalidateQueries({ queryKey: ["mealPlan"] });
-            queryClient.invalidateQueries({ queryKey: ["currentMealPlan"] });
-          } catch (mealError) {
-            console.error("❌ Meal plan creation failed:", mealError);
-            throw mealError;
+          if (hasMealData) {
+            // Remove calPerUnit from meal items
+            const omitCalPerUnit = (mealArray: MealItemDto[]) =>
+              mealArray?.map(({ calPerUnit, ...rest }) => rest) || [];
+
+            const mealDetailsWithoutCalPerUnit = {
+              ...gymData.mealDetails,
+              breakfast: omitCalPerUnit(gymData.mealDetails?.breakfast || []),
+              lunch: omitCalPerUnit(gymData.mealDetails?.lunch || []),
+              snack: omitCalPerUnit(gymData.mealDetails?.snack || []),
+              dinner: omitCalPerUnit(gymData.mealDetails?.dinner || []),
+            };
+
+            try {
+              await createMealPlan(mealDetailsWithoutCalPerUnit);
+              queryClient.invalidateQueries({ queryKey: ["mealPlan"] });
+              queryClient.invalidateQueries({ queryKey: ["currentMealPlan"] });
+            } catch (mealError) {
+              console.warn("⚠️ Meal plan creation skipped or failed:", mealError);
+            }
           }
         }
 
-        // Always set profile info
-        try {
-          await setClientProfileInfo(profile);
-          queryClient.invalidateQueries({ queryKey: ["profile"] });
-        } catch (profileError) {
-          console.error("❌ Profile setup failed:", profileError);
-          throw profileError;
+        // Set profile info if valid profile object was passed
+        if (profile && Object.keys(profile).length > 0) {
+          try {
+            await setClientProfileInfo(profile);
+            queryClient.invalidateQueries({ queryKey: ["profile"] });
+          } catch (profileError) {
+            console.warn("⚠️ Profile setup failed:", profileError);
+          }
         }
 
         return { success: true };
       } catch (error) {
         console.error("Error during profile setup:", error);
-        throw error;
+        return { success: false, error };
       } finally {
         setIsLoading(false);
       }
     },
-    []
+    [queryClient]
   );
 
   return { setupProfile, isLoading };
@@ -179,21 +200,18 @@ const handlePostPurchaseSuccess = async (options: any) => {
   if (
     options.gymData?.selectedWorkout?.WorkoutType === WorkoutType.Default
   ) {
-    try {
-      await setClientProfileInfo(options.profile);
-    } catch (err) {
-      console.error("Error setting profile for default workout:", err);
+    if (options.profile && Object.keys(options.profile).length > 0) {
+      try {
+        await setClientProfileInfo(options.profile);
+      } catch (err) {
+        console.error("Error setting profile for default workout:", err);
+      }
     }
     options.navigation.navigate("Tab", { screen: "FitnessGuru" });
     return;
   }
 
-  // Get fresh subscription status
-  const currentUser = (store.getState() as any)["feature/auth"].user;
-  const hasSubscription = hasPremiumAccess(currentUser);
-
-  console.log("options.pendingApplication", options.pendingApplication);
-
+  // Handle trainer pending application
   if (options.pendingApplication) {
     Toast.show({
       type: "success",
@@ -204,67 +222,56 @@ const handlePostPurchaseSuccess = async (options: any) => {
     setTimeout(() => {
       options.dispatch(authActions.setSubscription({ status: true }));
     }, 1000);
-  } else {
     options.navigation.navigate("Tab", { screen: "FitnessGuru" });
+    return;
   }
 
-  if (hasSubscription) {
-    // Check if user has complete workout data
-    const hasWorkoutData =
-      options.gymData?.days?.exerciseDays &&
-      options.gymData.days.exerciseDays.length > 0;
+  // Check if user has complete workout/meal data to save from onboarding
+  const hasWorkoutData =
+    options.gymData?.days?.exerciseDays &&
+    options.gymData.days.exerciseDays.length > 0 &&
+    options.gymData.days.exerciseDays.some(
+      (day: any) => day.exercises && day.exercises.length > 0
+    );
 
-    const hasMealData =
-      options.gymData?.mealDetails &&
-      Object.keys(options.gymData.mealDetails).length > 0;
+  const hasMealData =
+    options.gymData?.mealDetails &&
+    Object.keys(options.gymData.mealDetails).length > 0 &&
+    ((options.gymData.mealDetails?.breakfast?.length || 0) > 0 ||
+      (options.gymData.mealDetails?.lunch?.length || 0) > 0 ||
+      (options.gymData.mealDetails?.snack?.length || 0) > 0 ||
+      (options.gymData.mealDetails?.dinner?.length || 0) > 0);
 
-    // If user has both workout AND meal data, setup them
-    if (hasWorkoutData && hasMealData) {
-      try {
-        await options.setupProfile(
-          options.profile,
-          options.gymData,
-          options.user
-        );
+  const hasProfileData =
+    options.profile && Object.keys(options.profile).length > 0;
 
+  const currentUser = (store.getState() as any)["feature/auth"].user;
+
+  if (hasWorkoutData || hasMealData || hasProfileData) {
+    try {
+      await options.setupProfile(
+        options.profile,
+        options.gymData,
+        currentUser
+      );
+
+      if (hasWorkoutData) {
         options.dispatch(gymActions.resetWorkouts());
-        options.dispatch(gymActions.resetMeals());
-
-        Toast.show({
-          type: "success",
-          text1: "Success",
-          text2: "Profile setup and workout created successfully!",
-        });
-        options.navigation.navigate("Tab", { screen: "FitnessGuru" });
-      } catch (setupError: any) {
-        console.error("Error during setup:", setupError);
-
-        if (setupError?.response?.status === 400) {
-          Toast.show({
-            type: "error",
-            text1: "Validation Error",
-            text2:
-              "Invalid data format. Please check your profile information.",
-          });
-        } else {
-          Toast.show({
-            type: "error",
-            text1: "Setup Error",
-            text2: "Failed to complete setup. Please try again.",
-          });
-        }
-        return;
       }
-    } else {
-      Toast.show({
-        type: "success",
-        text1: "Success",
-        text2: "Activated subscription successfully!",
-      });
-      options.navigation.navigate("Tab", { screen: "FitnessGuru" });
-      return;
+      if (hasMealData) {
+        options.dispatch(gymActions.resetMeals());
+      }
+    } catch (setupError) {
+      console.warn("Non-fatal setup warning:", setupError);
     }
   }
+
+  Toast.show({
+    type: "success",
+    text1: "Success",
+    text2: "Subscription activated successfully!",
+  });
+  options.navigation.navigate("Tab", { screen: "FitnessGuru" });
 };
 
 /**
@@ -278,6 +285,7 @@ const usePurchaseHandler = (options: any) => {
       try {
         // Validate offerings
         if (!options.offerings?.current?.availablePackages.length) {
+          console.warn("[PricingScreen] ⚠️ No available packages in current offering");
           Toast.show({
             type: "error",
             text1: "Error",
@@ -287,7 +295,10 @@ const usePurchaseHandler = (options: any) => {
         }
 
         // Map package ID to RevenueCat identifier
-        const packageIdentifier = packageId === "Premium" ? "$rc_monthly" : "";
+        const packageIdentifier =
+          packageId === SUBSCRIPTION_IDS.PREMIUM_PLAN_NAME
+            ? SUBSCRIPTION_IDS.REVENUE_CAT_MONTHLY_PACKAGE
+            : "";
 
         // Find selected package
         const selectedPackage =
@@ -296,6 +307,7 @@ const usePurchaseHandler = (options: any) => {
           );
 
         if (!selectedPackage) {
+          console.warn("[PricingScreen] ⚠️ Selected package not found for identifier:", packageIdentifier);
           Toast.show({
             type: "error",
             text1: "Error",
@@ -305,14 +317,12 @@ const usePurchaseHandler = (options: any) => {
         }
 
         setIsLoading(true);
-
         // Execute purchase
         await options.purchasePackage(selectedPackage);
-
         await handlePostPurchaseSuccess(options);
       } catch (error: any) {
         if (!error?.userCancelled) {
-          console.error("Error during purchase:", error);
+          console.error("[PricingScreen] ❌ Error during purchase:", error);
           Toast.show({
             type: "error",
             text1: "Error",
@@ -337,7 +347,7 @@ const usePurchaseHandler = (options: any) => {
         await handlePostPurchaseSuccess(options);
       } catch (error: any) {
         if (!error?.userCancelled) {
-          console.error("Error during partner promotion purchase:", error);
+          console.error("[PricingScreen] ❌ Error during partner promotion purchase:", error);
           Toast.show({
             type: "error",
             text1: "Promotion Error",
@@ -354,7 +364,39 @@ const usePurchaseHandler = (options: any) => {
     [options]
   );
 
-  return { executePurchase, executePartnerPromotion, isLoading };
+  const executeOffer = useCallback(
+    async (offer: ResolvedCouponOffer) => {
+
+      try {
+        setIsLoading(true);
+
+        if (options.purchaseOffer) {
+          await options.purchaseOffer(offer.offerType, offer.storeIdentifiers);
+        } else {
+          await options.purchasePartnerPromotion();
+        }
+
+        await handlePostPurchaseSuccess(options);
+      } catch (error: any) {
+        if (!error?.userCancelled) {
+          console.error("[PricingScreen] ❌ Error during offer purchase:", error);
+          Toast.show({
+            type: "error",
+            text1: "Promotion Error",
+            text2:
+              error?.message ||
+              "Failed to activate promotional offer. Please try again.",
+          });
+        }
+        throw error;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [options]
+  );
+
+  return { executePurchase, executePartnerPromotion, executeOffer, isLoading };
 };
 
 // ============================================================================
@@ -377,7 +419,7 @@ const PricingPackagesScreen: React.FC<
   const gymData = useSelector((state: RootState) => state["feature/gym"]);
 
   // Custom hooks
-  const { offerings, purchasePackage, purchasePartnerPromotion, isSubscribed } =
+  const { offerings, purchasePackage, purchaseOffer, purchasePartnerPromotion, isSubscribed } =
     useSubscription();
   const {
     packages,
@@ -389,11 +431,13 @@ const PricingPackagesScreen: React.FC<
   const {
     executePurchase,
     executePartnerPromotion,
+    executeOffer,
     isLoading: isPurchaseLoading,
   } = usePurchaseHandler({
     offerings,
     purchasePackage,
     purchasePartnerPromotion,
+    purchaseOffer,
     user,
     profile,
     gymData,
@@ -405,14 +449,39 @@ const PricingPackagesScreen: React.FC<
 
   // Local state
   const [currentPackage, setCurrentPackage] = useState<string>("Premium");
+  const [hasHandledSuccess, setHasHandledSuccess] = useState(
+    () => isSubscribed || !!user?.subscription?.status
+  );
 
   // Effects
   useEffect(() => {
     console.log("isSubscribed--------", isSubscribed);
     if (isSubscribed) {
       dispatch(authActions.setSubscription({ status: true }));
+      if (!hasHandledSuccess) {
+        setHasHandledSuccess(true);
+        handlePostPurchaseSuccess({
+          user,
+          profile,
+          gymData,
+          pendingApplication,
+          navigation,
+          dispatch,
+          setupProfile,
+        });
+      }
     }
-  }, [isSubscribed, dispatch]);
+  }, [
+    isSubscribed,
+    dispatch,
+    hasHandledSuccess,
+    user,
+    profile,
+    gymData,
+    pendingApplication,
+    navigation,
+    setupProfile,
+  ]);
 
   // Handlers
   const handleChangePackage = useCallback((id: string) => {
@@ -424,6 +493,13 @@ const PricingPackagesScreen: React.FC<
       await executePurchase(id);
     },
     [executePurchase]
+  );
+
+  const handleOfferRedeem = useCallback(
+    async (offer: ResolvedCouponOffer) => {
+      await executeOffer(offer);
+    },
+    [executeOffer]
   );
 
   const handlePartnerPromoRedeem = useCallback(async () => {
@@ -484,13 +560,14 @@ const PricingPackagesScreen: React.FC<
         >
           {isLoading && !packages.length ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator
-                size="large"
-                color={theme.colors.PrimaryGreen}
+              <Image
+                source={require('assets/Fitness_Guru_Loading.gif')}
+                style={{
+                  width: 35,
+                  height: 35,
+                }}
+                resizeMode="contain"
               />
-              <Text mt="md" color="textSecondary">
-                Loading packages...
-              </Text>
             </View>
           ) : (
             <PricingPackageCard
@@ -499,6 +576,7 @@ const PricingPackagesScreen: React.FC<
               onActionPress={handleActionPress}
               onChangePackage={handleChangePackage}
               onRedeemPartnerPromo={handlePartnerPromoRedeem}
+              onRedeemOffer={handleOfferRedeem}
             />
           )}
         </ScrollView>

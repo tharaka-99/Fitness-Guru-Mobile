@@ -324,7 +324,7 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
 
         {/* If no active plans, show the Personalised Plan onboarding stepper */}
         {!hasActivePlans && (
-          <Box flex={1}>
+          <Box flex={1} pt="md">
             <PersonalisedPlanCard
               stage={isPending ? "pending" : "requesting"}
               onCompleteProfile={() =>
