@@ -37,7 +37,8 @@ const WeeklyGoalSection: React.FC<Props> = ({
   };
 
   return (
-    <Box p="base" mb="md" backgroundColor="PrimaryGrey">
+    <Box mb="md">
+      <Box p="base" backgroundColor="PrimaryGrey">
       <PagerView
         ref={pagerRef}
         initialPage={0}
@@ -274,42 +275,43 @@ const WeeklyGoalSection: React.FC<Props> = ({
             </Text>
           </TouchableOpacity>
         </View>
-
-        {/* PAGINATION DOTS */}
-        <Box flexDirection="row" justifyContent="center" alignItems="center" gap="xs" mt="sm">
-          <TouchableOpacity
-            onPress={() => handleTabPress(0)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <View
-              style={[
-                styles.dot,
-                {
-                  backgroundColor:
-                    activePage === 0 ? theme.colors.PrimaryWhite : '#636366',
-                  opacity: activePage === 0 ? 1 : 0.4,
-                },
-              ]}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => handleTabPress(1)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <View
-              style={[
-                styles.dot,
-                {
-                  backgroundColor:
-                    activePage === 1 ? theme.colors.PrimaryWhite : '#636366',
-                  opacity: activePage === 1 ? 1 : 0.4,
-                },
-              ]}
-            />
-          </TouchableOpacity>
-        </Box>
       </Box>
     </Box>
+
+    {/* PAGINATION DOTS */}
+    <Box flexDirection="row" justifyContent="center" alignItems="center" gap="xs" mt="sm">
+      <TouchableOpacity
+        onPress={() => handleTabPress(0)}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <View
+          style={[
+            styles.dot,
+            {
+              backgroundColor:
+                activePage === 0 ? theme.colors.PrimaryWhite : '#636366',
+              opacity: activePage === 0 ? 1 : 0.4,
+            },
+          ]}
+        />
+      </TouchableOpacity>
+      <TouchableOpacity
+        onPress={() => handleTabPress(1)}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <View
+          style={[
+            styles.dot,
+            {
+              backgroundColor:
+                activePage === 1 ? theme.colors.PrimaryWhite : '#636366',
+              opacity: activePage === 1 ? 1 : 0.4,
+            },
+          ]}
+        />
+      </TouchableOpacity>
+    </Box>
+  </Box>
   );
 };
 

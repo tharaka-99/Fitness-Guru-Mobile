@@ -24,16 +24,51 @@ export interface LogResponseDto {
   data: LogEntryDto[];
 }
 
+export interface SessionComparisonMetric {
+  current?: number | null;
+  previous?: number | null;
+  difference?: number | null;
+}
+
 export interface LastWeekAnalytics {
   sets: number;
-  setsIncrement: number;
+  setsIncrement?: number | null;
   reps: number;
-  repsIncrement: number;
+  repsIncrement?: number | null;
   weight: number;
-  weightIncrement: number;
+  weightIncrement?: number | null;
   kgPerRep: number;
-  kgPerRepIncrement?: number;
+  kgPerRepIncrement?: number | null;
+  has_previous_session?: boolean;
+  current_session?: {
+    date?: string;
+  } | null;
+  previous_session?: {
+    date?: string;
+  } | null;
+  comparison?: {
+    sets?: SessionComparisonMetric;
+    repetitions?: SessionComparisonMetric;
+    volume?: SessionComparisonMetric;
+    kg_per_rep?: SessionComparisonMetric;
+  };
 }
+
+export interface ExerciseSessionPoint {
+  workoutSessionId?: string;
+  exerciseId?: string;
+  completedAt: string;
+  dateLabel: string;
+  fullDateLabel: string;
+  setCount: number;
+  totalReps: number;
+  volumeKg: number;
+  maxWeightKg: number;
+  sets: LogSetDto[];
+}
+
+export type ProgressMetricTab = 'volume' | 'weight' | 'reps';
+export type ProgressRangeOption = 5 | 10 | 20 | 'all';
 
 export interface WeeklyCalendarDay {
   date: string;

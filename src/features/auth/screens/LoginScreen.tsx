@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import {
   Image,
-  ImageBackground,
+  Linking,
   StyleSheet,
+  TouchableOpacity,
 } from "react-native";
 import Toast from "react-native-toast-message";
 import PageWrapper, { SCREEN_HEIGHT } from "@components/app/PageWrapper";
@@ -64,6 +65,17 @@ const LoginScreen: React.FC<MyAuthStackNavigatorScreenProps<"Login">> = ({
     }
   };
 
+  const handleForgotPassword = () => {
+    const url = "https://reset.fitnessguru.lk";
+    Linking.openURL(url).catch(() => {
+      Toast.show({
+        type: "error",
+        text1: "Error",
+        text2: "Unable to open the reset password page.",
+      });
+    });
+  };
+
   return (
     <PageWrapper noPadding>
       <KeyboardAwareScrollView
@@ -120,6 +132,14 @@ const LoginScreen: React.FC<MyAuthStackNavigatorScreenProps<"Login">> = ({
                 />
               </Box>
 
+              <Box alignItems="flex-end" mt="sm">
+                <TouchableOpacity onPress={handleForgotPassword} activeOpacity={0.7}>
+                  <Text variant="xs" color="textSecondary">
+                    Forgot Password?
+                  </Text>
+                </TouchableOpacity>
+              </Box>
+
               <Box mt="lg">
                 <Button
                   title="Login"
@@ -137,7 +157,7 @@ const LoginScreen: React.FC<MyAuthStackNavigatorScreenProps<"Login">> = ({
                   pb="lg"
                 >
                   <Text color="textSecondary">Not a member yet?</Text>
-                  <Text onPress={() => navigation.navigate("Register")} fontWeight="bold" color="textPrimary">
+                  <Text onPress={() => navigation.navigate("Register")} color="textPrimary">
                     Create Account
                   </Text>
                 </Box>

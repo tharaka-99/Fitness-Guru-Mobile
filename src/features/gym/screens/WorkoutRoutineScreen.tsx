@@ -169,13 +169,20 @@ const WorkoutRoutineScreen: React.FC<
     };
   };
 
-  // Filter out only the data with type "SelfCreated" and "Default"
+  // Filter out only the data matching the selected workout type
   let filteredData;
   if (selectedWorkout.WorkoutType === WorkoutType.TrainerCreated) {
     filteredData = workouts?.filter(
       (item) =>
         item.type === selectedWorkout.WorkoutType &&
-        item.createdBy === selectedWorkout.createdBy
+        (!selectedWorkout.createdBy ||
+          item.createdBy === selectedWorkout.createdBy)
+    );
+  } else if (selectedWorkout.WorkoutType === WorkoutType.FitnessGuruCreated) {
+    filteredData = workouts?.filter(
+      (item) =>
+        item.type === WorkoutType.FitnessGuruCreated ||
+        item.type === WorkoutType.TrainerCreated
     );
   } else {
     filteredData = workouts?.filter(

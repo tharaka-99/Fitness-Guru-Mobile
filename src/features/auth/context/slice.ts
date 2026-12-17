@@ -11,7 +11,7 @@ import {
 
 export interface IAuthTokens {
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
 }
 
 export type IUser = {
@@ -83,7 +83,9 @@ export const authSlice = createSlice({
   reducers: {
     setAuthTokens(state, action: PayloadAction<IAuthTokens>) {
       state.tokens.accessToken = action.payload.accessToken;
-      state.tokens.refreshToken = action.payload.refreshToken;
+      if (action.payload.refreshToken) {
+        state.tokens.refreshToken = action.payload.refreshToken;
+      }
     },
     setUser(state, action: PayloadAction<IUser>) {
       state.user = action.payload;

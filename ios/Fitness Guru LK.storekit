@@ -9,7 +9,7 @@
       }
     ]
   },
-  "identifier" : "918A285E",
+  "identifier" : "7AF32C93",
   "nonRenewingSubscriptions" : [
 
   ],
@@ -18,20 +18,21 @@
   ],
   "settings" : {
     "_applicationInternalID" : "6743677433",
+    "_askToBuyEnabled" : false,
+    "_billingGracePeriodEnabled" : false,
+    "_billingIssuesEnabled" : false,
     "_compatibilityTimeRate" : {
       "3" : 6
     },
     "_developerTeamID" : "TWK589W3X3",
     "_failTransactionsEnabled" : false,
-    "_lastSynchronizedDate" : 798131412.98537302,
+    "_lastSynchronizedDate" : 816100356.18150604,
     "_locale" : "en_US",
+    "_renewalBillingIssuesEnabled" : false,
     "_storefront" : "USA",
     "_storeKitErrors" : [
       {
-        "current" : {
-          "index" : 2,
-          "type" : "generic"
-        },
+        "current" : null,
         "enabled" : false,
         "name" : "Load Products"
       },
@@ -76,7 +77,7 @@
         "name" : "Offer Code Redeem Sheet"
       }
     ],
-    "_timeRate" : 1001
+    "_timeRate" : 1002
   },
   "subscriptionGroups" : [
     {
@@ -88,14 +89,41 @@
       "subscriptions" : [
         {
           "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "10.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "6832293124",
+          "introductoryOffer" : {
+            "displayPrice" : "4.99",
+            "internalID" : "F99E8E7E",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "payAsYouGo",
+            "subscriptionPeriod" : "P1M"
+          },
+          "localizations" : [
             {
-              "internalID" : "05F5A58E",
-              "numberOfPeriods" : 1,
-              "offerID" : "fg_rc_trial",
-              "paymentMode" : "free",
-              "referenceName" : "fg-trial-offer",
-              "subscriptionPeriod" : "P2W"
+              "description" : "Unlock all FitnessGuru premium features.",
+              "displayName" : "Fitness Guru Promotion",
+              "locale" : "en_US"
             }
+          ],
+          "productID" : "premium_monthly_tirla_ios",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Fitness Guru Month Promo",
+          "subscriptionGroupID" : "21851824",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
           ],
           "codeOffers" : [
 
@@ -104,12 +132,7 @@
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "6756199741",
-          "introductoryOffer" : {
-            "internalID" : "88B40B84",
-            "numberOfPeriods" : 1,
-            "paymentMode" : "free",
-            "subscriptionPeriod" : "P2W"
-          },
+          "introductoryOffer" : null,
           "localizations" : [
             {
               "description" : "Monthly Premium Fitness Guru",
@@ -120,6 +143,39 @@
           "productID" : "premium_monthly_ios",
           "recurringSubscriptionPeriod" : "P1M",
           "referenceName" : "Premium Fitness Guru",
+          "subscriptionGroupID" : "21851824",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "10.99",
+          "familyShareable" : false,
+          "groupNumber" : 3,
+          "internalID" : "6832843187",
+          "introductoryOffer" : {
+            "internalID" : "2B6177F2",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P1W"
+          },
+          "localizations" : [
+            {
+              "description" : "Unlock all FitnessGuru premium features.",
+              "displayName" : "Premium Fitness Guru",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "premium_monthly_free_tirla_ios",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Premium Fitness Guru Free Trial",
           "subscriptionGroupID" : "21851824",
           "type" : "RecurringSubscription",
           "winbackOffers" : [

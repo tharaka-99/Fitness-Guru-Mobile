@@ -1,228 +1,157 @@
-import React, { useRef, useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
-import PagerView from "react-native-pager-view";
+import React from "react";
+import { StyleSheet, View } from "react-native";
 import {
   TrendingUp,
   TrendingDown,
   GitCompare,
-  GripVertical,
+  Layers,
+  Repeat,
+  Dumbbell,
+  BarChart2,
 } from "lucide-react-native";
 
 import Box from "@components/atoms/Box";
-import PaginationDots from "@components/atoms/PaginationDots";
 import Text from "@components/atoms/Text";
 import { theme } from "@utils/styles/theme";
-import { LastWeekAnalytics } from "@utils/types/analyticsTypes";
+import { LastWeekAnalytics, LogEntryDto } from "@utils/types/analyticsTypes";
+import ExerciseProgressChartCard from "./ExerciseProgressChartCard";
 
 interface Props {
-  lastWeekAnalytics: LastWeekAnalytics;
+  lastWeekAnalytics?: LastWeekAnalytics;
+  logHistory?: LogEntryDto[];
+  exerciseId?: string;
+  isLoading?: boolean;
 }
 
-const WorkoutSummaryCard: React.FC<Props> = ({ lastWeekAnalytics }) => {
-  const [currentPage, setCurrentPage] = useState<number>(0);
-  const pageViewRef = useRef<PagerView>(null);
-  const { width } = useWindowDimensions();
-
-  const renderComparisonBox = (
+const WorkoutSummaryCard: React.FC<Props> = ({
+  lastWeekAnalytics,
+  logHistory = [],
+  exerciseId,
+  isLoading = false,
+}) => {
+  const renderColumn = (
     title: string,
     value: number,
-    change: number,
-    color: keyof typeof theme.colors,
-    changeColor: keyof typeof theme.colors
-  ) => (
-    <Box
-      justifyContent="center"
-      minHeight={70}
-      borderLeftColor={color}
-      borderLeftWidth={8}
-      borderRadius="sm"
-      pl="md"
-      width={"100%"}
-    >
-      <Text variant="mdBold">{title}</Text>
-      <Text color={value < 0 ? "PrimaryRed" : "SecondaryGrey"} variant="md">
-        {value ? value : 0}
-      </Text>
-      <Box
-        flexDirection="row"
-        justifyContent="flex-start"
-        alignItems="center"
-        gap="xs"
-      >
-        {change > 0 ? (
-          <TrendingUp color={theme.colors.PrimaryGreen} size={30} />
-        ) : (
-          <TrendingDown color={theme.colors.PrimaryRed} size={30} />
-        )}
+    change: number | undefined | null,
+    icon: React.ReactNode
+  ) => {
+    const isPositive = change != null && change > 0;
+    const changeVal = change != null && !isNaN(change) ? change : 0;
 
-        <Text
-          color={
-            !change ? "SecondaryGrey" : change < 0 ? "PrimaryRed" : changeColor
-          }
-          variant="md"
-        >
-          {change ? change : 0}
+    return (
+      <Box flex={1} alignItems="center" justifyContent="center" py="xs">
+        {/* Icon container */}
+        <Box style={styles.iconSquare}>{icon}</Box>
+
+        {/* Title */}
+        <Text style={styles.columnTitle} numberOfLines={1}>
+          {title}
         </Text>
-      </Box>
-    </Box>
-  );
 
-  const renderSummaryBox = (
-    title: string,
-    value: number,
-    color: keyof typeof theme.colors
-  ) => (
-    <Box
-      justifyContent="center"
-      minHeight={70}
-      borderLeftColor={color}
-      borderLeftWidth={8}
-      borderRadius="sm"
-      pl="md"
-      width={"100%"}
-    >
-      <Text variant="mdBold">{title}</Text>
-      <Text color="SecondaryGrey" variant="md">
-        {value ? value : 0}
-      </Text>
-    </Box>
-  );
+        {/* Big Value */}
+        <Text style={styles.columnValue}>{value}</Text>
+
+        {/* Increment / Trend Badge */}
+        <View
+          style={[
+            styles.trendBadge,
+            isPositive ? styles.trendBadgePositive : styles.trendBadgeNeutral,
+          ]}
+        >
+          {isPositive ? (
+            <TrendingUp size={12} color={theme.colors.PrimaryGreen} />
+          ) : (
+            <TrendingDown size={12} color={theme.colors.PrimaryRed} />
+          )}
+          <Text
+            style={[
+              styles.trendBadgeText,
+              isPositive ? styles.trendBadgeTextPositive : styles.trendBadgeTextNeutral,
+            ]}
+          >
+            {changeVal}
+          </Text>
+        </View>
+      </Box >
+    );
+  };
 
   return (
-    <Box p="md" borderRadius="sm" bg="backgroundSecondary" gap="xs">
-      <Box minHeight={220}>
-        <PagerView
-          initialPage={0}
-          ref={pageViewRef}
-          style={{ flex: 1 }}
-          onPageSelected={(e) => setCurrentPage(e.nativeEvent.position)}
+    <Box borderRadius="md" bg="backgroundSecondary" overflow="hidden">
+      {/* TOP SECTION: Progress Over Time Line Chart */}
+      <ExerciseProgressChartCard
+        logHistory={logHistory}
+        exerciseId={exerciseId}
+        isLoading={isLoading}
+      />
+
+      {/* SUBTLE HORIZONTAL DIVIDER */}
+      <View style={styles.horizontalDivider} />
+
+      {/* BOTTOM SECTION: Compared to Last Workout (inside the SAME card) */}
+      <Box p="md" pt="sm" pb="lg">
+        {/* Section Header */}
+        <Box
+          flexDirection="row"
+          justifyContent="flex-start"
+          alignItems="center"
+          gap="xs"
+          mb="md"
         >
-          <View key="1">
-            <Box
-              flexDirection="row"
-              justifyContent="flex-start"
-              alignItems="center"
-              gap="xs"
-            >
-              <GitCompare color="white" size={25} />
-              <Text style={styles.title}>Compared to last workout</Text>
-            </Box>
-            <Box
-              p="base"
-              gap="sm"
-              alignItems="center"
-              flexDirection="row"
-              justifyContent="space-between"
-            >
-              <Box
-                p="base"
-                gap="md"
-                alignItems="center"
-                flexDirection="column"
-                justifyContent="space-between"
-                width={"50%"}
-              >
-                {renderComparisonBox(
-                  "Sets",
-                  lastWeekAnalytics?.sets,
-                  lastWeekAnalytics?.setsIncrement,
-                  "PrimaryPurple",
-                  "SecondaryGrey"
-                )}
-                {renderComparisonBox(
-                  "Volume (kg)",
-                  Number(lastWeekAnalytics?.weight?.toFixed(2)),
-                  Number(lastWeekAnalytics?.weightIncrement?.toFixed(2)),
-                  "LightBlue",
-                  "PrimaryGreen"
-                )}
-              </Box>
-              <Box
-                p="base"
-                gap="md"
-                alignItems="center"
-                flexDirection="column"
-                justifyContent="space-between"
-                width={"50%"}
-              >
-                {renderComparisonBox(
-                  "Repetitions",
-                  lastWeekAnalytics?.reps,
-                  lastWeekAnalytics?.repsIncrement,
-                  "PrimaryRed",
-                  "PrimaryGreen"
-                )}
-                {renderComparisonBox(
-                  "kg/rep",
-                  Number(lastWeekAnalytics?.kgPerRep?.toFixed(2)),
-                  Number(lastWeekAnalytics?.kgPerRepIncrement?.toFixed(2)),
-                  "PrimaryOrange",
-                  "PrimaryGreen"
-                )}
-              </Box>
-            </Box>
-          </View>
+          <GitCompare color={theme.colors.PrimaryWhite} size={20} />
+          <Text style={styles.sectionTitle}>
+            COMPARED TO LAST WORKOUT
+          </Text>
+        </Box>
 
-          <View key="2">
-            <Box
-              flexDirection="row"
-              justifyContent="flex-start"
-              alignItems="center"
-              gap="xs"
-            >
-              <GripVertical color="white" size={25} />
-              <Text style={styles.title}>Workout summary</Text>
-            </Box>
-            <Box
-              p="base"
-              gap="sm"
-              alignItems="center"
-              flexDirection="row"
-              justifyContent="space-between"
-              width={"50%"}
-            >
-              <Box
-                p="base"
-                gap="md"
-                alignItems="center"
-                flexDirection="column"
-                justifyContent="space-between"
-              >
-                {renderSummaryBox(
-                  "Total Sets",
-                  lastWeekAnalytics?.sets,
-                  "PrimaryPurple"
-                )}
-                {renderSummaryBox(
-                  "Total Volume (kg)",
-                  Number(lastWeekAnalytics?.weight?.toFixed(2)),
-                  "LightBlue"
-                )}
-              </Box>
-              <Box
-                p="base"
-                gap="md"
-                alignItems="center"
-                flexDirection="column"
-                justifyContent="space-between"
-              >
-                {renderSummaryBox(
-                  "Total Reps",
-                  lastWeekAnalytics?.reps,
-                  "PrimaryRed"
-                )}
-                {renderSummaryBox(
-                  "Total kg/rep",
-                  Number(lastWeekAnalytics?.kgPerRep?.toFixed(2)),
-                  "PrimaryOrange"
-                )}
-              </Box>
-            </Box>
-          </View>
-        </PagerView>
+        {/* 4 Columns Row with Separating Vertical Line Dividers */}
+        <Box
+          flexDirection="row"
+          alignItems="center"
+          justifyContent="space-between"
+        >
+          {/* 1. Sets */}
+          {renderColumn(
+            "Sets",
+            lastWeekAnalytics?.sets ?? 0,
+            lastWeekAnalytics?.setsIncrement,
+            <Layers size={20} color={theme.colors.PrimaryGreen} />
+          )}
+
+          {/* Vertical Divider 1 */}
+          <View style={styles.verticalDivider} />
+
+          {/* 2. Repetitions */}
+          {renderColumn(
+            "Repetitions",
+            lastWeekAnalytics?.reps ?? 0,
+            lastWeekAnalytics?.repsIncrement,
+            <Repeat size={20} color={theme.colors.PrimaryGreen} />
+          )}
+
+          {/* Vertical Divider 2 */}
+          <View style={styles.verticalDivider} />
+
+          {/* 3. Volume (kg) */}
+          {renderColumn(
+            "Volume",
+            lastWeekAnalytics?.weight != null ? Math.round(lastWeekAnalytics.weight) : 0,
+            lastWeekAnalytics?.weightIncrement != null ? Math.round(lastWeekAnalytics.weightIncrement) : 0,
+            <Dumbbell size={20} color={theme.colors.PrimaryGreen} />
+          )}
+
+          {/* Vertical Divider 3 */}
+          <View style={styles.verticalDivider} />
+
+          {/* 4. kg/rep */}
+          {renderColumn(
+            "kg/rep",
+            lastWeekAnalytics?.kgPerRep != null ? Math.round(lastWeekAnalytics.kgPerRep) : 0,
+            lastWeekAnalytics?.kgPerRepIncrement != null ? Math.round(lastWeekAnalytics.kgPerRepIncrement) : 0,
+            <BarChart2 size={20} color={theme.colors.PrimaryGreen} />
+          )}
+        </Box>
       </Box>
-
-      <PaginationDots currentPage={currentPage} dotsCount={2} />
     </Box>
   );
 };
@@ -230,8 +159,78 @@ const WorkoutSummaryCard: React.FC<Props> = ({ lastWeekAnalytics }) => {
 export default WorkoutSummaryCard;
 
 const styles = StyleSheet.create({
-  title: {
-    fontSize: 18,
-    textTransform: "uppercase",
+  horizontalDivider: {
+    height: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    marginHorizontal: 16,
+  },
+  sectionTitle: {
+    fontSize: theme.textVariants.sm.fontSize,
+    color: theme.colors.PrimaryWhite,
+    letterSpacing: 0.5,
+  },
+  sectionTitleBold: {
+    fontWeight: '800',
+    color: theme.colors.PrimaryWhite,
+  },
+  iconSquare: {
+    width: 35,
+    height: 35,
+    borderRadius: 12,
+    backgroundColor: "rgba(160, 226, 32, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(160, 226, 32, 0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  columnTitle: {
+    color: theme.colors.PrimaryWhite,
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 8,
+    textAlign: "center",
+  },
+  columnValue: {
+    color: theme.colors.PrimaryWhite,
+    fontSize: theme.textVariants.md.fontSize,
+    marginTop: 2,
+    textAlign: "center",
+  },
+  verticalDivider: {
+    width: 1,
+    height: 112,
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    alignSelf: "center",
+  },
+  trendBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 14,
+    marginTop: 8,
+    minWidth: 44,
+  },
+  trendBadgePositive: {
+    backgroundColor: "rgba(160, 226, 32, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(160, 226, 32, 0.3)",
+  },
+  trendBadgeNeutral: {
+    backgroundColor: "#232527",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+  },
+  trendBadgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    marginLeft: 3,
+  },
+  trendBadgeTextPositive: {
+    color: theme.colors.PrimaryGreen,
+  },
+  trendBadgeTextNeutral: {
+    color: theme.colors.SecondaryGrey,
   },
 });

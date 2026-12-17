@@ -50,17 +50,26 @@ export const validateCouponCode = async (
 
   // Offer 1: 1-Week Free Trial Package (premium_monthly_free_tirla_ios)
   const freeTrialCodes = [
-    "FREEWEEK",
-    "TRIAL7",
-    "7DAYSFREE",
-    "FGWEEKFREE",
-    "FITGURUTRIAL",
-    "WEEKFREE",
-    "FGFREE",
-    "FGTRIAL",
-    "FREETRIAL",
-    "7FREE",
-    "FREE",
+    "K7M2P9X4R8T1W6Q3N5YB",
+    "F9D4H2L7S8A3J6K1P5ZX",
+    "R3V8N1C6B9M2Q7W4E5TY",
+    "X6P1L9K3J7H2G8F4D5SA",
+    "T2Y7U4I9O1P6A3S8D5FG",
+    "B8N3M6Q1W9E4R7T2Y5UI",
+    "Z4X9C2V7B1N6M3L8K5JH",
+    "Q5W1E8R3T9Y2U7I4O6PA",
+    "H2J7K4L9Z1X6C3V8B5NM",
+    "P6O3I8U1Y7T4R9E2W5QA",
+    "M8Q2Z7P4L9X1C6V3B5NR",
+    "A4T9K2W7H1D6F8J3S5PL",
+    "N6R1Y8B3Q9V4X2M7C5KL",
+    "W3F7P1Z8T4J9L2H6D5QA",
+    "C9K4M7R2X6B1N8V3Y5TP",
+    "L5V2Q9H4S7W1E6J3K8XZ",
+    "D7X3N9P1F6T4B8R2M5QY",
+    "Y1H8C4L7Z2K9W5P3V6NR",
+    "S6B9J2Q5M8X1T7D4F3KL",
+    "V4P7E1N9R3C6Y2H8W5QZ",
   ];
 
   if (freeTrialCodes.includes(cleanCode)) {
@@ -70,18 +79,16 @@ export const validateCouponCode = async (
         code: cleanCode,
         offerType: "FREE_TRIAL_WEEK",
         badge: "7 DAYS FREE",
-        headline: "7-Day Free Trial",
-        subline: regularPrice
-          ? `7 Days Free, then after ${standardPriceText}.`
-          : "7 Days Free, then after Standard price.",
+        headline: "LKR 0 for your first 7 days",
+        subline: "Then auto-renews at LKR 3,500/month.",
         benefits: [
-          "7 Days Free, then after Standard price",
-          `Renews automatically at standard price thereafter (${standardPriceText})`,
-          "Full personalized workout & AI meal plans",
-          "Cancel anytime before trial ends in App Store settings",
+          "Personalised workout plans",
+          "Customised meal plans",
+          "Full access to Premium features",
+          "Cancel anytime",
         ],
         initialPriceLabel: "Free",
-        buttonLabel: "Start 7-Day Free Trial",
+        buttonLabel: "Start My 7-Day Free Trial",
         isFreeTrial: true,
         storeIdentifiers: {
           iosProductId: SUBSCRIPTION_IDS.IOS_FREE_TRIAL_PRODUCT,
@@ -94,21 +101,7 @@ export const validateCouponCode = async (
 
   // Offer 2: Discount Fixed Price Introductory Offer Package (premium_monthly_tirla_ios)
   const promoDiscountCodes = [
-    "PROMO499",
-    "MONTHPROMO",
-    "PROMO",
-    "FG499",
-    "FITGURU499",
-    "DISCOUNT499",
-    "INTRO499",
-    "SPECIAL499",
-    "PARTNER499",
-    "PARTNER",
-    "PARTNER999",
-    "PARTNER-OFFER",
-    "FITPARTNER",
-    "FITGURU999",
-    "FG999",
+    "FITGURU1490"
   ];
 
   if (promoDiscountCodes.includes(cleanCode)) {
@@ -118,20 +111,18 @@ export const validateCouponCode = async (
         code: cleanCode,
         offerType: "PROMO_MONTH_499",
         badge: "SPECIAL PROMO",
-        headline: "1st Month for $4.99",
+        headline: "LKR 1,490 for your first month",
         subline: regularPrice
-          ? `Discount fixed price for 1st Month ($4.99), then after ${standardPriceText}.`
+          ? `Then auto-renews at ${standardPriceText}.`
           : "Discount fixed price for 1st Month, then after Standard price for month.",
         benefits: [
-          "Discount fixed price for 1st Month ($4.99)",
-          regularPrice
-            ? `Then after Standard price for month (${standardPriceText})`
-            : "Then after Standard price for month",
-          "Full personalized workout & AI meal plans",
-          "Cancel anytime in App Store subscription settings",
+          "Personalised workout plans",
+          "Customised meal plans",
+          "Full access to Premium features",
+          "Cancel anytime",
         ],
-        initialPriceLabel: "$4.99",
-        buttonLabel: "Subscribe for $4.99 / 1st Month",
+        initialPriceLabel: "LKR 1,490",
+        buttonLabel: "Subscribe for LKR 1,490",
         isFreeTrial: false,
         storeIdentifiers: {
           iosProductId: SUBSCRIPTION_IDS.IOS_PROMO_PRODUCT,

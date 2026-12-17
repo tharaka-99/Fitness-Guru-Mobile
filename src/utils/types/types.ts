@@ -74,6 +74,17 @@ export interface CalculatedMetrics {
   dci: number;
 }
 //
+export interface ProfileGym {
+  _id?: string;
+  name?: string;
+  logoFileUrl?: string;
+  assignedTrainer?: {
+    _id?: string;
+    firstName?: string;
+    lastName?: string;
+  };
+}
+//
 export interface Profile {
   firstName: string;
   lastName: string;
@@ -87,6 +98,7 @@ export interface Profile {
   fitnessInfo: FitnessInfo;
   createdAt: Date;
   profileImageFileUrl?: string;
+  gym?: ProfileGym;
 }
 //
 export interface ClientInfo {

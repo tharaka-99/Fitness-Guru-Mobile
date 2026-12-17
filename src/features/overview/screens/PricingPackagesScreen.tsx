@@ -80,6 +80,21 @@ const usePackageService = () => {
 };
 
 /**
+ * Helper to check if a profile object contains actual, valid user data
+ */
+const isValidProfileData = (profile: any): boolean => {
+  return Boolean(
+    profile &&
+    typeof profile === "object" &&
+    profile.personalInfo?.age > 0 &&
+    profile.personalInfo?.height > 0 &&
+    profile.personalInfo?.weight > 0 &&
+    profile.fitnessInfo?.goal &&
+    profile.fitnessInfo?.activityLevel
+  );
+};
+
+/**
  * Hook for handling profile and workout setup
  */
 const useProfileSetup = () => {
@@ -162,7 +177,7 @@ const useProfileSetup = () => {
         }
 
         // Set profile info if valid profile object was passed
-        if (profile && Object.keys(profile).length > 0) {
+        if (isValidProfileData(profile)) {
           try {
             await setClientProfileInfo(profile);
             queryClient.invalidateQueries({ queryKey: ["profile"] });
@@ -200,7 +215,7 @@ const handlePostPurchaseSuccess = async (options: any) => {
   if (
     options.gymData?.selectedWorkout?.WorkoutType === WorkoutType.Default
   ) {
-    if (options.profile && Object.keys(options.profile).length > 0) {
+    if (isValidProfileData(options.profile)) {
       try {
         await setClientProfileInfo(options.profile);
       } catch (err) {
@@ -242,8 +257,7 @@ const handlePostPurchaseSuccess = async (options: any) => {
       (options.gymData.mealDetails?.snack?.length || 0) > 0 ||
       (options.gymData.mealDetails?.dinner?.length || 0) > 0);
 
-  const hasProfileData =
-    options.profile && Object.keys(options.profile).length > 0;
+  const hasProfileData = isValidProfileData(options.profile);
 
   const currentUser = (store.getState() as any)["feature/auth"].user;
 
@@ -419,8 +433,14 @@ const PricingPackagesScreen: React.FC<
   const gymData = useSelector((state: RootState) => state["feature/gym"]);
 
   // Custom hooks
-  const { offerings, purchasePackage, purchaseOffer, purchasePartnerPromotion, isSubscribed } =
-    useSubscription();
+  const {
+    offerings,
+    purchasePackage,
+    purchaseOffer,
+    purchasePartnerPromotion,
+    isSubscribed,
+    refreshCustomerInfo,
+  } = useSubscription();
   const {
     packages,
     isLoading: isPackagesLoading,
@@ -449,140 +469,121 @@ const PricingPackagesScreen: React.FC<
 
   // Local state
   const [currentPackage, setCurrentPackage] = useState<string>("Premium");
-  const [hasHandledSuccess, setHasHandledSuccess] = useState(
-    () => isSubscribed || !!user?.subscription?.status
-  );
 
-  // Effects
+  // Sync subscription status with Redux bidirectionally
   useEffect(() => {
-    console.log("isSubscribed--------", isSubscribed);
-    if (isSubscribed) {
-      dispatch(authActions.setSubscription({ status: true }));
-      if (!hasHandledSuccess) {
-        setHasHandledSuccess(true);
-        handlePostPurchaseSuccess({
-          user,
-          profile,
-          gymData,
-          pendingApplication,
-          navigation,
-          dispatch,
-          setupProfile,
-        });
-      }
-    }
-  }, [
-    isSubscribed,
-    dispatch,
-    hasHandledSuccess,
-    user,
-    profile,
-    gymData,
-    pendingApplication,
-    navigation,
-    setupProfile,
-  ]);
-
-  // Handlers
-  const handleChangePackage = useCallback((id: string) => {
-    setCurrentPackage(id);
-  }, []);
-
-  const handleActionPress = useCallback(
-    async (id: string) => {
-      await executePurchase(id);
-    },
-    [executePurchase]
-  );
-
-  const handleOfferRedeem = useCallback(
-    async (offer: ResolvedCouponOffer) => {
-      await executeOffer(offer);
-    },
-    [executeOffer]
-  );
-
-  const handlePartnerPromoRedeem = useCallback(async () => {
-    await executePartnerPromotion();
-  }, [executePartnerPromotion]);
-
-  const handleBackPress = useCallback(() => {
-    navigation.goBack();
-  }, [navigation]);
-
-  // Computed values
-  const isLoading = isPurchaseLoading || isPackagesLoading;
-
-  // Error state
-  if (packagesError) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text color="PrimaryRed" variant="md" fontWeight="bold" mb="md">
-          Failed to load packages
-        </Text>
-        <TouchableOpacity style={styles.retryButton} onPress={handleBackPress}>
-          <Text color="PrimaryWhite" fontWeight="bold">
-            Go Back
-          </Text>
-        </TouchableOpacity>
-      </View>
-    );
+  if (isSubscribed !== Boolean(user?.subscription?.status)) {
+    dispatch(authActions.setSubscription({ status: isSubscribed }));
   }
+}, [isSubscribed, user?.subscription?.status, dispatch]);
 
+// Refresh customer info when PricingPackagesScreen mounts to ensure latest real-time status
+useEffect(() => {
+  refreshCustomerInfo().catch((err) => {
+    console.warn("[PricingScreen] Error refreshing customer info:", err);
+  });
+}, [refreshCustomerInfo]);
+
+// Handlers
+const handleChangePackage = useCallback((id: string) => {
+  setCurrentPackage(id);
+}, []);
+
+const handleActionPress = useCallback(
+  async (id: string) => {
+    await executePurchase(id);
+  },
+  [executePurchase]
+);
+
+const handleOfferRedeem = useCallback(
+  async (offer: ResolvedCouponOffer) => {
+    await executeOffer(offer);
+  },
+  [executeOffer]
+);
+
+const handlePartnerPromoRedeem = useCallback(async () => {
+  await executePartnerPromotion();
+}, [executePartnerPromotion]);
+
+const handleBackPress = useCallback(() => {
+  navigation.goBack();
+}, [navigation]);
+
+// Computed values
+const isLoading = isPurchaseLoading || isPackagesLoading;
+
+// Error state
+if (packagesError) {
   return (
-    <View style={styles.container}>
-      {/* Back Button */}
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={handleBackPress}
-        activeOpacity={0.7}
-        disabled={isLoading}
-      >
-        <ArrowLeft size={30} color={theme.colors.PrimaryGreen} />
+    <View style={styles.errorContainer}>
+      <Text color="PrimaryRed" variant="md" fontWeight="bold" mb="md">
+        Failed to load packages
+      </Text>
+      <TouchableOpacity style={styles.retryButton} onPress={handleBackPress}>
+        <Text color="PrimaryWhite" fontWeight="bold">
+          Go Back
+        </Text>
       </TouchableOpacity>
-
-      {/* Hero Image Section */}
-      <View style={styles.imageContainer}>
-        <Image
-          source={require("../../../../assets/images/pricing-img2.jpg")}
-          style={styles.image}
-          resizeMode="cover"
-        />
-      </View>
-
-      {/* Pricing Cards Section */}
-      <View style={styles.cardContainer}>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          scrollEnabled={!isLoading}
-          overScrollMode="never"
-        >
-          {isLoading && !packages.length ? (
-            <View style={styles.loadingContainer}>
-              <Image
-                source={require('assets/Fitness_Guru_Loading.gif')}
-                style={{
-                  width: 35,
-                  height: 35,
-                }}
-                resizeMode="contain"
-              />
-            </View>
-          ) : (
-            <PricingPackageCard
-              packages={packages}
-              offerings={offerings ?? undefined}
-              onActionPress={handleActionPress}
-              onChangePackage={handleChangePackage}
-              onRedeemPartnerPromo={handlePartnerPromoRedeem}
-              onRedeemOffer={handleOfferRedeem}
-            />
-          )}
-        </ScrollView>
-      </View>
     </View>
   );
+}
+
+return (
+  <View style={styles.container}>
+    {/* Back Button */}
+    <TouchableOpacity
+      style={styles.backButton}
+      onPress={handleBackPress}
+      activeOpacity={0.7}
+      disabled={isLoading}
+    >
+      <ArrowLeft size={30} color={theme.colors.PrimaryGreen} />
+    </TouchableOpacity>
+
+    {/* Hero Image Section */}
+    <View style={styles.imageContainer}>
+      <Image
+        source={require("../../../../assets/images/pricing-img2.jpg")}
+        style={styles.image}
+        resizeMode="cover"
+      />
+    </View>
+
+    {/* Pricing Cards Section */}
+    <View style={styles.cardContainer}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!isLoading}
+        overScrollMode="never"
+      >
+        {isLoading && !packages.length ? (
+          <View style={styles.loadingContainer}>
+            <Image
+              source={require('assets/Fitness_Guru_Loading.gif')}
+              style={{
+                width: 35,
+                height: 35,
+              }}
+              resizeMode="contain"
+            />
+          </View>
+        ) : (
+          <PricingPackageCard
+            packages={packages}
+            offerings={offerings ?? undefined}
+            onActionPress={handleActionPress}
+            onChangePackage={handleChangePackage}
+            onRedeemPartnerPromo={handlePartnerPromoRedeem}
+            onRedeemOffer={handleOfferRedeem}
+          />
+        )}
+      </ScrollView>
+    </View>
+  </View>
+);
 };
 
 export default PricingPackagesScreen;

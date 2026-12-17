@@ -47,9 +47,6 @@ const AppInitializer = () => {
   } | null>(null);
 
   const authHandler = async () => {
-    // Don't attempt to authenticate if we're known to be offline
-    if (netInfo.isConnected === false) return;
-
     try {
       const decoded = getDecodedTokens({ accessToken, refreshToken });
 
@@ -60,38 +57,41 @@ const AppInitializer = () => {
           decoded.accessToken
         );
 
-        if (!refreshTokenIsExpired) {
-          if (!accessTokenIsExpired && !accessTokenIsAboutToExpire) {
+        if (refreshTokenIsExpired) {
+          dispatch(authActions.clearAuth());
+          setAuthencaticated(false);
+          return;
+        }
+
+        if (netInfo.isConnected === false) {
+          setAuthencaticated(true);
+          return;
+        }
+
+        if (!accessTokenIsExpired && !accessTokenIsAboutToExpire) {
+          setAuthencaticated(true);
+          ensurePushTokenRegistered();
+          return;
+        }
+
+        try {
+          const res = await refreshAccessTokenFn(refreshToken);
+          const data = res?.data;
+          if (data?.accessToken) {
+            dispatch(authActions.setAuthTokens(data));
             setAuthencaticated(true);
-            // User is authenticated and tokens are valid; ensure push token is registered
             ensurePushTokenRegistered();
             return;
           }
-
-          if (accessTokenIsExpired || accessTokenIsAboutToExpire) {
-            try {
-              const { data } = await refreshAccessTokenFn();
-              if (!!data?.accessToken || !!data?.refreshToken) {
-                dispatch(authActions.setAuthTokens(data));
-                setAuthencaticated(true);
-                // After refreshing tokens, also ensure push token is registered
-                ensurePushTokenRegistered();
-                return;
-              } else {
-                setAuthencaticated(false);
-              }
-            } catch (error) {
-              if (accessTokenIsExpired) {
-                setAuthencaticated(false);
-              } else {
-                setAuthencaticated(true);
-                // Even if refresh failed but access token is still valid, try registering push
-                ensurePushTokenRegistered();
-              }
-            }
+        } catch (error: any) {
+          console.warn("Startup auth refresh failed:", error?.message);
+          if (error?.response?.status === 401 || error?.response?.status === 403) {
+            dispatch(authActions.clearAuth());
+            setAuthencaticated(false);
+            return;
           }
-        } else {
-          setAuthencaticated(false);
+          setAuthencaticated(true);
+          return;
         }
       } else {
         setAuthencaticated(false); // No token available
@@ -115,12 +115,14 @@ const AppInitializer = () => {
   }, []);
 
   useEffect(() => {
-    if (netInfo.isConnected) {
-      if (accessToken && refreshToken) {
-        authHandler();
-      } else {
-        setAuthencaticated(false);
-      }
+    if (netInfo.isConnected === null && authencaticated === null) {
+      return;
+    }
+
+    if (accessToken && refreshToken) {
+      authHandler();
+    } else {
+      setAuthencaticated(false);
     }
   }, [accessToken, refreshToken, netInfo.isConnected]);
 

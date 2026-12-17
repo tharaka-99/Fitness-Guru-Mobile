@@ -131,17 +131,15 @@ const MealPlanScreen: React.FC<MyStackNavigatorScreenProps<"MealPlan">> = ({
     };
   };
 
-  let selectedMeal;
-
-  if (selectedMealPlanType === MealPlanType.TrainerCreated) {
-    selectedMeal = mealPlan?.filter(
-      (item) => item.type === selectedMealPlanType
-    );
-  } else {
-    selectedMeal = mealPlan?.filter((item, index) => {
-      return item.type === selectedMealPlanType;
-    });
-  }
+  const selectedMeal = mealPlan?.filter((item) => {
+    if (selectedMealPlanType === MealPlanType.FitnessGuruCreated) {
+      return (
+        item.type === MealPlanType.FitnessGuruCreated ||
+        item.type === MealPlanType.TrainerCreated
+      );
+    }
+    return item.type === selectedMealPlanType;
+  });
 
   const canRequestMeal = !!eligibility?.meal?.canRequest;
 

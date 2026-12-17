@@ -145,7 +145,7 @@ const RedeemCouponModal: React.FC<RedeemCouponModalProps> = ({
                   isInputFocused && styles.promoInputFocused,
                   !!promoError && styles.promoInputError,
                 ]}
-                placeholder="e.g. PARTNER999 or FREEWEEK"
+                placeholder="Enter promo code"
                 placeholderTextColor={theme.colors.SecondaryGrey}
                 value={promoCodeInput}
                 onChangeText={(text) => {
@@ -297,8 +297,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 16,
     textAlign: "center",
-    letterSpacing: 2,
-    fontWeight: "bold",
+    // letterSpacing: 2,
+    // fontWeight: "bold",
     marginBottom: 16,
   },
   promoInputFocused: {

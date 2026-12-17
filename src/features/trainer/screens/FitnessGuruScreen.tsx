@@ -33,6 +33,39 @@ import PersonalisedPlanCard from "../components/fitness-guru/PersonalisedPlanCar
 // NEW HOOKS
 import { useWeeklyOverview } from "../hooks/useWeeklyOverview";
 import { useDailyHabits } from "../hooks/useDailyHabits";
+import { getWeekMondayDateString } from "@utils/services/workoutSessionService";
+
+const MAX_PREVIOUS_WEEKS = 4;
+
+const shiftDateString = (dateStr: string, days: number): string => {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+};
+
+const formatWeekRangeLabel = (startDateStr: string, endDateStr: string): string => {
+  const start = new Date(`${startDateStr}T00:00:00Z`);
+  const end = new Date(`${endDateStr}T00:00:00Z`);
+  const monthFmt = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
+
+  const startDay = String(start.getUTCDate()).padStart(2, "0");
+  const endDay = String(end.getUTCDate()).padStart(2, "0");
+  const startMonth = monthFmt.format(start);
+  const endMonth = monthFmt.format(end);
+  const startYear = start.getUTCFullYear();
+  const endYear = end.getUTCFullYear();
+
+  if (startYear === endYear && startMonth === endMonth) {
+    return `${startDay} - ${endDay} ${endMonth} ${endYear}`;
+  }
+  if (startYear === endYear) {
+    return `${startDay} ${startMonth} - ${endDay} ${endMonth} ${endYear}`;
+  }
+  return `${startDay} ${startMonth} ${startYear} - ${endDay} ${endMonth} ${endYear}`;
+};
 
 const QUOTES = [
   "Stronger Than Yesterday 🔥",
@@ -140,7 +173,7 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
   });
 
   const filteredWorkout = React.useMemo(() => {
-    return workout?.filter((w) => w.type === "FitnessGuruCreated");
+    return workout?.filter((w) => w.type === "FitnessGuruCreated" || w.type === "TrainerCreated");
   }, [workout]);
 
   const targetWorkout = filteredWorkout?.[0] || workout?.[0];
@@ -161,13 +194,26 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
   );
 
   // NEW DATA FETCHING (Server-authoritative weekly sessions & targets)
+  const [weekOffset, setWeekOffset] = useState(0);
+  const selectedWeekStart = React.useMemo(() => {
+    if (weekOffset === 0) return undefined;
+    return shiftDateString(getWeekMondayDateString(), weekOffset * 7);
+  }, [weekOffset]);
+
   const {
     data: weeklyOverview,
     isLoading: isWeeklyOverviewLoading,
+    isFetching: isWeeklyOverviewFetching,
     refetch: weeklyOverviewRefetch,
-  } = useWeeklyOverview(targetWorkout);
+  } = useWeeklyOverview(targetWorkout, selectedWeekStart);
   const calendarData = weeklyOverview?.calendar;
   const progressData = weeklyOverview?.progress;
+
+  const weekLabel = React.useMemo(() => {
+    const start = calendarData?.[0]?.date ?? selectedWeekStart ?? getWeekMondayDateString();
+    const end = calendarData?.[calendarData.length - 1]?.date ?? shiftDateString(start, 6);
+    return formatWeekRangeLabel(start, end);
+  }, [calendarData, selectedWeekStart]);
   const {
     data: habitsData,
     logHabit,
@@ -177,7 +223,7 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
   } = useDailyHabits();
 
   const filteredMeal = React.useMemo(() => {
-    return meal?.filter((m) => m.type === "FitnessGuruCreated");
+    return meal?.filter((m) => m.type === "FitnessGuruCreated" || m.type === "TrainerCreated");
   }, [meal]);
 
   React.useEffect(() => {
@@ -242,7 +288,7 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
   const isPending = fitnessGuruRequest?.status === "Pending";
   const hasActivePlans =
     (filteredWorkout?.length ?? 0) > 0 || (filteredMeal?.length ?? 0) > 0;
-
+  console.log("hasActivePlans", hasActivePlans);
   return (
     <PageWrapper noPadding>
       <Box px={"md"}>
@@ -296,11 +342,19 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
                 alignItems="center"
                 justifyContent="center"
               >
-                <Image
-                  source={require("assets/images/green_logo_icon.png")}
-                  style={{ width: 35, height: 35 }}
-                  resizeMode="contain"
-                />
+                {profile?.gym?.logoFileUrl?.trim() ? (
+                  <Image
+                    source={{ uri: profile.gym.logoFileUrl.trim() }}
+                    style={{ width: 60, height: 60, borderRadius: 30 }}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Image
+                    source={require("assets/images/green_logo_icon.png")}
+                    style={{ width: 35, height: 35 }}
+                    resizeMode="contain"
+                  />
+                )}
               </Box>
             </Box>
             <Box ml="md" flex={1}>
@@ -339,7 +393,17 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
 
         {/* NEW UI SECTIONS (ACTIVE PLAN DASHBOARD) */}
         {hasActivePlans && calendarData && (
-          <CalendarSection dates={calendarData} />
+          <CalendarSection
+            dates={calendarData}
+            weekLabel={weekLabel}
+            isCurrentWeek={weekOffset === 0}
+            canGoPrev={weekOffset > -MAX_PREVIOUS_WEEKS}
+            isLoading={isWeeklyOverviewFetching}
+            onPrevWeek={() =>
+              setWeekOffset((prev) => Math.max(-MAX_PREVIOUS_WEEKS, prev - 1))
+            }
+            onNextWeek={() => setWeekOffset((prev) => Math.min(0, prev + 1))}
+          />
         )}
 
         {hasActivePlans && (progressData || filteredMeal) && (
@@ -347,15 +411,19 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
             progress={progressData}
             mealPlan={
               filteredMeal?.[0] ||
-              meal?.find((m) => m.type === "FitnessGuruCreated") ||
+              meal?.find((m) => m.type === "FitnessGuruCreated" || m.type === "TrainerCreated") ||
               meal?.[0] ||
               null
             }
             onViewWorkout={() => {
               store.dispatch(
                 gymActions.setSelectedWorkout({
-                  WorkoutType: WorkoutType.FitnessGuruCreated,
-                  createdBy: fitnessGuruRequest?.trainerId,
+                  WorkoutType:
+                    (filteredWorkout?.[0]?.type as WorkoutType) ??
+                    WorkoutType.FitnessGuruCreated,
+                  createdBy:
+                    filteredWorkout?.[0]?.createdBy ??
+                    fitnessGuruRequest?.trainerId,
                 })
               );
               navigation.navigate("WorkoutRoutine");
@@ -363,7 +431,7 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
             onViewMealPlan={() => {
               store.dispatch(
                 gymActions.setSelectedMealPlanType(
-                  MealPlanType.FitnessGuruCreated
+                  filteredMeal?.[0]?.type ?? MealPlanType.FitnessGuruCreated
                 )
               );
               navigation.navigate("MealPlan");
@@ -378,8 +446,12 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
             onWorkoutPress={() => {
               store.dispatch(
                 gymActions.setSelectedWorkout({
-                  WorkoutType: WorkoutType.FitnessGuruCreated,
-                  createdBy: fitnessGuruRequest?.trainerId,
+                  WorkoutType:
+                    (filteredWorkout?.[0]?.type as WorkoutType) ??
+                    WorkoutType.FitnessGuruCreated,
+                  createdBy:
+                    filteredWorkout?.[0]?.createdBy ??
+                    fitnessGuruRequest?.trainerId,
                 })
               );
               navigation.navigate("WorkoutRoutine");
@@ -387,7 +459,7 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
             onMealPress={() => {
               store.dispatch(
                 gymActions.setSelectedMealPlanType(
-                  MealPlanType.FitnessGuruCreated
+                  filteredMeal?.[0]?.type ?? MealPlanType.FitnessGuruCreated
                 )
               );
               navigation.navigate("MealPlan");

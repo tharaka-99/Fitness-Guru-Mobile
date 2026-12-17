@@ -56,6 +56,15 @@ const AccountScreen: React.FC<MyTabNavigatorScreenProps<'Account'>> = ({
   const defaultImage = require("../../../../assets/images/profile.png");
   const displayEmail = profile?.email || user?.email || "";
   const displayMobile = profile?.mobileNumber || user?.mobileNumber || "";
+  const gymLogoUrl = profile?.gym?.logoFileUrl?.trim() || "";
+  const assignedTrainer = profile?.gym?.assignedTrainer;
+  const trainerName = assignedTrainer
+    ? [assignedTrainer.firstName, assignedTrainer.lastName]
+      .filter(Boolean)
+      .join(" ")
+      .trim()
+    : "";
+  const gymName = profile?.gym?.name?.trim() || "";
 
   const planName = customerInfo?.entitlements.active['Premium access']?.periodType === 'TRIAL'
     ? 'Free Trial'
@@ -85,52 +94,75 @@ const AccountScreen: React.FC<MyTabNavigatorScreenProps<'Account'>> = ({
           <Box>
             {/* Profile Section */}
             <Box alignItems="center" my="md">
-              <Box
-
-                mb="sm"
-                width={100}
-                height={100}
-                borderRadius="full"
-                overflow="hidden"
-              >
-                {profile?.profileImageFileUrl || user?.profileImageFileUrl ? (
-                  <Image
-                    source={{ uri: profile?.profileImageFileUrl || user?.profileImageFileUrl || "" }}
-                    style={{ width: "100%", height: "100%" }}
-                    resizeMode="cover"
-                  />
-                ) : (
+              <Box flexDirection="row" alignItems="center" mb="sm">
+                <Box
+                  width={100}
+                  height={100}
+                  borderRadius="full"
+                  overflow="hidden"
+                >
+                  {profile?.profileImageFileUrl || user?.profileImageFileUrl ? (
+                    <Image
+                      source={{ uri: profile?.profileImageFileUrl || user?.profileImageFileUrl || "" }}
+                      style={{ width: "100%", height: "100%" }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Box
+                      width={100}
+                      height={100}
+                      borderRadius="full"
+                      backgroundColor="SecondaryGrey"
+                      alignItems="center"
+                      justifyContent="center"
+                    >
+                      <Text variant="2xlBold" color="PrimaryWhite">
+                        {(capitalizeString(profile?.firstName?.[0] ?? "") ||
+                          capitalizeString(user?.firstName?.[0] ?? "") ||
+                          "") +
+                          (capitalizeString(profile?.lastName?.[0] ?? "") ||
+                            capitalizeString(user?.lastName?.[0] ?? "") ||
+                            "")}
+                      </Text>
+                    </Box>
+                  )}
+                </Box>
+                {gymLogoUrl ? (
                   <Box
+                    style={{ marginLeft: -20 }}
                     width={100}
                     height={100}
                     borderRadius="full"
-                    backgroundColor="SecondaryGrey"
+                    backgroundColor="PrimaryGreen"
                     alignItems="center"
                     justifyContent="center"
+                    overflow="hidden"
                   >
-                    <Text variant="2xlBold" color="PrimaryWhite">
-                      {(capitalizeString(profile?.firstName?.[0] ?? "") ||
-                        capitalizeString(user?.firstName?.[0] ?? "") ||
-                        "") +
-                        (capitalizeString(profile?.lastName?.[0] ?? "") ||
-                          capitalizeString(user?.lastName?.[0] ?? "") ||
-                          "")}
-                    </Text>
+                    <Image
+                      source={{ uri: gymLogoUrl }}
+                      style={{ width: 100, height: 100, borderRadius: 50 }}
+                      resizeMode="cover"
+                    />
                   </Box>
-                )
-
-                }
+                ) : null}
               </Box>
               <Text variant="mdBold" color="textPrimary" mb="xs">
                 {profile?.firstName ? `${profile.firstName} ${profile.lastName ?? ""}` : user?.firstName ? `${user.firstName} ${user.lastName ?? ""}` : "User"}
               </Text>
-              {displayEmail || displayMobile ? (
-                <Text variant="sm" color="textSecondary" textAlign="center">
-                  {displayEmail}
-                  {displayEmail && displayMobile ? " | " : ""}
-                  {displayMobile}
-                </Text>
-              ) : null}
+              {
+                trainerName ? (
+                  <Text variant="sm" color="textSecondary" textAlign="center" >
+                    {gymName}
+                    {gymName && trainerName ? " | " : ""}
+                    {trainerName}
+                  </Text>
+                ) : displayEmail || displayMobile ? (
+                  <Text variant="sm" color="textSecondary" textAlign="center">
+                    {displayEmail}
+                    {displayEmail && displayMobile ? " | " : ""}
+                    {displayMobile}
+                  </Text>
+                ) : null}
 
             </Box>
 
@@ -395,8 +427,6 @@ const AccountScreen: React.FC<MyTabNavigatorScreenProps<'Account'>> = ({
               activeOpacity={constants.activeOpacity}
               onPress={() => setIsDialogVisible(true)}
               style={{
-                borderColor: theme.colors.PrimaryRed,
-                borderWidth: 1,
                 borderRadius: theme.borderRadii.sm,
                 paddingVertical: 10,
                 flexDirection: "row",

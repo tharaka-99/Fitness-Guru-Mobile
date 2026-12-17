@@ -31,7 +31,7 @@ export function getDecodedTokens({ accessToken, refreshToken }: IAuthTokens) {
 }
 
 export function isTokenExpired(token: any) {
-  if (token && token.exp) {
+  if (token && typeof token.exp === "number") {
     const expiryTimestamp = token.exp * 1000; // Convert to milliseconds
     return Date.now() >= expiryTimestamp;
   }
@@ -40,15 +40,15 @@ export function isTokenExpired(token: any) {
 }
 
 export const isTokenAboutToExpire = (token: any) => {
-  if (token && token.exp) {
+  if (token && typeof token.exp === "number") {
     const expiryTimestamp = token.exp * 1000;
     const currentTimestamp = Date.now();
-    const xHoursFromNow = currentTimestamp + 5 * 60 * 60 * 1000; // 5 hours from now
+    const xMinutesFromNow = currentTimestamp + 5 * 60 * 1000; // 5 minutes buffer
 
-    return xHoursFromNow >= expiryTimestamp;
+    return xMinutesFromNow >= expiryTimestamp;
   }
 
-  return true;
+  return false;
 };
 
 // --------- Refresh Token ---------
@@ -58,24 +58,33 @@ const NewRequest = axios.create({
     "Content-Type": "application/json",
   },
 });
-NewRequest.interceptors.request.use((config) => {
-  const auth: InitialState = store.getState()["feature/auth"];
-  config.headers.set("Authorization", `Bearer ${auth?.tokens?.refreshToken}`);
-  return config;
-});
-export async function refreshAccessTokenFn() {
-  const data = await NewRequest<RefreshFnRes>({
-    method: "post",
-    url: "/refreshToken",
-  });
-  return data.data;
-}
-interface RefreshFnRes {
-  success: boolean;
+
+export interface RefreshFnRes {
+  success: boolean | string;
   statusCode: number;
   message: string;
   data: {
     accessToken: string;
     refreshToken: string;
   };
+}
+
+export async function refreshAccessTokenFn(
+  refreshTokenOverride?: string
+): Promise<RefreshFnRes> {
+  const token =
+    refreshTokenOverride ||
+    store.getState()["feature/auth"]?.tokens?.refreshToken;
+
+  if (!token) {
+    throw new Error("No refresh token available");
+  }
+
+  const response = await NewRequest.get<RefreshFnRes>("/auth/refresh", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  return response.data;
 }

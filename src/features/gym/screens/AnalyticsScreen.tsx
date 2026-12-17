@@ -384,6 +384,8 @@ const AnalyticsScreen: React.FC<
                     lastWeekAnalyticsByWorkoutDayExercise ||
                     ({} as LastWeekAnalytics)
                   }
+                  exerciseId={selectedExercise?.exercise?._id}
+                  isLoading={isLogHistoryByWorkoutDayExerciseLoading}
                 />
               )}
 

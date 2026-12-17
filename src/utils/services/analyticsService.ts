@@ -183,7 +183,7 @@ export const getLastWeekAnalyticsByExerciseId = async (
 
 import { getClientWorkoutsForTrainerView } from "./workoutService";
 
-const getWeeklyData = async (workoutParam?: any) => {
+const getWeeklyData = async (workoutParam?: any, startDate?: string) => {
   // 1. Fetch current workout routine for targets if not supplied
   let workout = workoutParam;
   if (!workout) {
@@ -196,7 +196,7 @@ const getWeeklyData = async (workoutParam?: any) => {
   }
 
   // 2. Fetch authoritative week calendar & sessions from backend in 1 call
-  const serverCalendar = await getWorkoutWeekCalendar();
+  const serverCalendar = await getWorkoutWeekCalendar(startDate);
 
   // 3. Compute targets from the workout routine
   let targetDays = 0;
@@ -263,8 +263,11 @@ export interface WeeklyOverviewData {
   calendar: WeeklyCalendarDay[];
 }
 
-export const getWeeklyOverview = async (workoutParam?: any): Promise<WeeklyOverviewData> => {
-  return getWeeklyData(workoutParam);
+export const getWeeklyOverview = async (
+  workoutParam?: any,
+  startDate?: string
+): Promise<WeeklyOverviewData> => {
+  return getWeeklyData(workoutParam, startDate);
 };
 
 export const getWeeklyCalendarStatus = async (): Promise<WeeklyCalendarDay[]> => {

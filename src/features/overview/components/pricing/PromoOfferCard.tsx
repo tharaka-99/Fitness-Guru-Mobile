@@ -118,7 +118,7 @@ const PromoOfferCard: React.FC<PromoOfferCardProps> = ({
           disabled={isRedeeming}
         >
           <Text color="textSecondary" variant="sm">
-            Cancel
+            Maybe later
           </Text>
         </TouchableOpacity>
       </View>
@@ -235,8 +235,8 @@ const styles = StyleSheet.create({
   },
   redeemConfirmText: {
     color: theme.colors.PrimaryBlack,
+    fontWeight: "600",
     fontSize: 15,
-    fontWeight: "bold",
     marginRight: 6,
   },
   cancelButton: {

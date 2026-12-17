@@ -73,6 +73,8 @@ const ExercisesAnalyticsScreen: React.FC<
             lastWeekAnalytics={
               lastWeekAnalyticsByWorkoutDayExercise || ({} as LastWeekAnalytics)
             }
+            exerciseId={selectedExercise?.exercise?._id}
+            isLoading={isLogHistoryByWorkoutDayExerciseLoading}
           />
         </Box>
       </PageWrapper>

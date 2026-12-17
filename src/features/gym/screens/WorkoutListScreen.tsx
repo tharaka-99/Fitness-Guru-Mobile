@@ -81,9 +81,15 @@ const WorkoutListScreen: React.FC<
   );
 
   // Find the selected workout
-  const selectedWorkoutData = workouts?.find(
-    (workout: any) => workout.type === selectedWorkout.WorkoutType
-  );
+  const selectedWorkoutData = workouts?.find((workout: any) => {
+    if (selectedWorkout.WorkoutType === WorkoutType.FitnessGuruCreated) {
+      return (
+        workout.type === WorkoutType.FitnessGuruCreated ||
+        workout.type === WorkoutType.TrainerCreated
+      );
+    }
+    return workout.type === selectedWorkout.WorkoutType;
+  });
 
   // Filter exercises based on selected day
   const filteredExercises =

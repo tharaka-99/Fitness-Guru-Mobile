@@ -4,9 +4,10 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
-import { Linking, Platform } from "react-native";
+import { AppState, AppStateStatus, Linking, Platform } from "react-native";
 import Purchases, {
   CustomerInfo,
   PurchasesOfferings,
@@ -118,9 +119,108 @@ export const findRevenueCatPackage = (
   );
 };
 
-export const isSubscriptionActive = (info: CustomerInfo): boolean =>
-  info.entitlements.active[SUBSCRIPTION_IDS.PREMIUM_ENTITLEMENT] !==
-  undefined || info.activeSubscriptions.length > 0;
+export const getActiveEntitlementExpiration = (
+  info: CustomerInfo | null | undefined
+): number | null => {
+  if (!info) return null;
+
+  const premiumEntitlement =
+    info.entitlements.active[SUBSCRIPTION_IDS.PREMIUM_ENTITLEMENT];
+  if (premiumEntitlement?.expirationDateMillis) {
+    return premiumEntitlement.expirationDateMillis;
+  }
+  if (premiumEntitlement?.expirationDate) {
+    const parsed = new Date(premiumEntitlement.expirationDate).getTime();
+    if (!isNaN(parsed)) return parsed;
+  }
+
+  let earliestActiveMillis: number | null = null;
+  for (const key of Object.keys(info.entitlements.active || {})) {
+    const ent = info.entitlements.active[key];
+    const millis =
+      ent?.expirationDateMillis ??
+      (ent?.expirationDate ? new Date(ent.expirationDate).getTime() : null);
+    if (millis && !isNaN(millis)) {
+      if (earliestActiveMillis === null || millis < earliestActiveMillis) {
+        earliestActiveMillis = millis;
+      }
+    }
+  }
+  if (earliestActiveMillis !== null) {
+    return earliestActiveMillis;
+  }
+
+  if (info.activeSubscriptions && info.activeSubscriptions.length > 0) {
+    let earliestSubMillis: number | null = null;
+    for (const subId of info.activeSubscriptions) {
+      const expStr = info.allExpirationDates?.[subId];
+      if (expStr) {
+        const millis = new Date(expStr).getTime();
+        if (!isNaN(millis)) {
+          if (earliestSubMillis === null || millis < earliestSubMillis) {
+            earliestSubMillis = millis;
+          }
+        }
+      }
+    }
+    if (earliestSubMillis !== null) {
+      return earliestSubMillis;
+    }
+  }
+
+  if (info.latestExpirationDate) {
+    const parsed = new Date(info.latestExpirationDate).getTime();
+    if (!isNaN(parsed)) return parsed;
+  }
+
+  return null;
+};
+
+export const isSubscriptionActive = (
+  info: CustomerInfo | null | undefined
+): boolean => {
+  if (!info) return false;
+
+  const premiumEntitlement =
+    info.entitlements.active[SUBSCRIPTION_IDS.PREMIUM_ENTITLEMENT];
+
+  if (premiumEntitlement) {
+    const expMillis =
+      premiumEntitlement.expirationDateMillis ??
+      (premiumEntitlement.expirationDate
+        ? new Date(premiumEntitlement.expirationDate).getTime()
+        : null);
+
+    if (expMillis && !isNaN(expMillis) && Date.now() >= expMillis) {
+      return false;
+    }
+    return true;
+  }
+
+  for (const key of Object.keys(info.entitlements.active || {})) {
+    const ent = info.entitlements.active[key];
+    if (ent) {
+      const expMillis =
+        ent.expirationDateMillis ??
+        (ent.expirationDate ? new Date(ent.expirationDate).getTime() : null);
+      if (!expMillis || isNaN(expMillis) || Date.now() < expMillis) {
+        return true;
+      }
+    }
+  }
+
+  if (info.activeSubscriptions && info.activeSubscriptions.length > 0) {
+    const hasUnexpired = info.activeSubscriptions.some((productId) => {
+      const expStr = info.allExpirationDates?.[productId];
+      if (!expStr) return true;
+      const expMillis = new Date(expStr).getTime();
+      return isNaN(expMillis) || expMillis > Date.now();
+    });
+    return hasUnexpired;
+  }
+
+  return false;
+};
 
 export const resolveMonthlyPackageOffer = (
   monthlyPackage: PurchasesPackage | undefined,
@@ -170,14 +270,162 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     isLoading: true,
   });
 
+  const expirationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartbeatIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const scheduleExpirationCheckRef = useRef<(info: CustomerInfo) => void>(() => { });
+
+  const clearTimers = useCallback(() => {
+    if (expirationTimerRef.current) {
+      clearTimeout(expirationTimerRef.current);
+      expirationTimerRef.current = null;
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
   const updateSubscriptionStatus = useCallback(
     (info: CustomerInfo) => {
       const active = isSubscriptionActive(info);
       setIsSubscribed(active);
       dispatch(authActions.setSubscription({ status: active }));
+      scheduleExpirationCheckRef.current(info);
     },
     [dispatch]
   );
+
+  const syncCustomerInfoFromServer = useCallback(
+    async (invalidateCache = false): Promise<CustomerInfo | null> => {
+      try {
+        if (invalidateCache) {
+          try {
+            await Purchases.invalidateCustomerInfoCache();
+          } catch (cacheErr) {
+            console.warn(
+              "[Subscription] Warning invalidating customer info cache:",
+              cacheErr
+            );
+          }
+        }
+        const updatedInfo = await Purchases.getCustomerInfo();
+        setCustomerInfo(updatedInfo);
+        updateSubscriptionStatus(updatedInfo);
+        return updatedInfo;
+      } catch (err) {
+        console.error(
+          "[Subscription] Error syncing customer info from server:",
+          err
+        );
+        return null;
+      }
+    },
+    [updateSubscriptionStatus]
+  );
+
+  const scheduleExpirationCheck = useCallback(
+    (info: CustomerInfo) => {
+      clearTimers();
+
+      const isActive = isSubscriptionActive(info);
+      if (!isActive) {
+        return;
+      }
+
+      const expMillis = getActiveEntitlementExpiration(info);
+      if (!expMillis) {
+        return;
+      }
+      console.log("[Subscription] Expiration time:", expMillis);
+      const now = Date.now();
+      const delayMs = expMillis - now;
+
+      if (delayMs <= 0) {
+        setIsSubscribed(false);
+        dispatch(authActions.setSubscription({ status: false }));
+        void syncCustomerInfoFromServer(true);
+        return;
+      }
+
+      // Cap delay to 24.8 days (maximum 32-bit signed int for setTimeout in Node/JS engines)
+      const MAX_TIMEOUT_MS = 2147483647;
+      const timerDelay = Math.min(delayMs, MAX_TIMEOUT_MS);
+
+      expirationTimerRef.current = setTimeout(async () => {
+        console.log(
+          "[Subscription] Expiration timer fired. Synchronizing subscription state..."
+        );
+
+        // 1. Immediate optimistic local update so UI flips right away
+        setIsSubscribed(false);
+        dispatch(authActions.setSubscription({ status: false }));
+
+        // 2. Invalidate cache and fetch fresh authoritative state from RevenueCat
+        const freshInfo = await syncCustomerInfoFromServer(true);
+
+        // 3. Retry guard: in sandbox or store grace periods, receipt processing may lag 3-5 seconds.
+        // If freshInfo still evaluates as active right at boundary, schedule a single retry in 5s.
+        if (freshInfo && isSubscriptionActive(freshInfo)) {
+          retryTimerRef.current = setTimeout(async () => {
+            console.log(
+              "[Subscription] Retrying expiration sync after grace window..."
+            );
+            await syncCustomerInfoFromServer(true);
+          }, 5000);
+        }
+      }, timerDelay);
+    },
+    [clearTimers, dispatch, syncCustomerInfoFromServer]
+  );
+
+  useEffect(() => {
+    scheduleExpirationCheckRef.current = scheduleExpirationCheck;
+  }, [scheduleExpirationCheck]);
+
+  // Dynamic heartbeat: When subscribed, run periodic sanity check (every 30s)
+  // to guard against timer throttling while screen was locked or JS suspended.
+  useEffect(() => {
+    if (!isSubscribed) {
+      if (heartbeatIntervalRef.current) {
+        clearInterval(heartbeatIntervalRef.current);
+        heartbeatIntervalRef.current = null;
+      }
+      return;
+    }
+
+    // heartbeatIntervalRef.current = setInterval(() => {
+    //   if (customerInfo) {
+    //     const stillActive = isSubscriptionActive(customerInfo);
+    //     if (!stillActive) {
+    //       console.log(
+    //         "[Subscription] Heartbeat detected expiration. Syncing state..."
+    //       );
+    //       setIsSubscribed(false);
+    //       dispatch(authActions.setSubscription({ status: false }));
+    //       void syncCustomerInfoFromServer(true);
+    //     }
+    //   }
+    // }, 30000);
+
+    return () => {
+      if (heartbeatIntervalRef.current) {
+        clearInterval(heartbeatIntervalRef.current);
+        heartbeatIntervalRef.current = null;
+      }
+    };
+  }, [isSubscribed, customerInfo, dispatch, syncCustomerInfoFromServer]);
+
+  // Clean up all timers on unmount
+  useEffect(() => {
+    return () => {
+      clearTimers();
+      if (heartbeatIntervalRef.current) {
+        clearInterval(heartbeatIntervalRef.current);
+        heartbeatIntervalRef.current = null;
+      }
+    };
+  }, [clearTimers]);
 
   const refreshTrialEligibility = useCallback(async () => {
     try {
@@ -275,6 +523,31 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       );
     };
   }, [updateSubscriptionStatus, refreshTrialEligibility]);
+
+  // Sync subscription status whenever app comes back to foreground (e.g. after canceling in Store Settings)
+  useEffect(() => {
+    const handleAppStateChange = async (nextAppState: AppStateStatus) => {
+      if (nextAppState === "active") {
+        try {
+          await syncCustomerInfoFromServer(true);
+          if (Platform.OS === "ios") {
+            refreshTrialEligibility();
+          }
+        } catch (error) {
+          console.warn(
+            "[Subscription] Error syncing customer info on app resume:",
+            error
+          );
+        }
+      }
+    };
+
+    const subscription = AppState.addEventListener("change", handleAppStateChange);
+
+    return () => {
+      subscription.remove();
+    };
+  }, [syncCustomerInfoFromServer, refreshTrialEligibility]);
 
   const purchasePackage = useCallback(
     async (pack: PurchasesPackage) => {
@@ -440,20 +713,24 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
             }
 
             // If not found in offerings as a package, fetch StoreKit product directly
+            let storeProduct: PurchasesStoreProduct | null = null;
             try {
               const products = await Purchases.getProducts([iosTargetProductId]);
               if (products && products.length > 0) {
-                const storeProduct = products[0];
-                const result = await Purchases.purchaseStoreProduct(storeProduct);
-                setCustomerInfo(result.customerInfo);
-                updateSubscriptionStatus(result.customerInfo);
-                return result.customerInfo;
+                storeProduct = products[0];
               }
             } catch (fetchErr) {
               console.warn(
                 `[Subscription] Could not fetch store product ${iosTargetProductId}:`,
                 fetchErr
               );
+            }
+
+            if (storeProduct) {
+              const result = await Purchases.purchaseStoreProduct(storeProduct);
+              setCustomerInfo(result.customerInfo);
+              updateSubscriptionStatus(result.customerInfo);
+              return result.customerInfo;
             }
           }
 
@@ -479,15 +756,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
             }
           }
 
-          // Fallback to standard store product purchase
-          if (monthlyPackage) {
-            const result = await Purchases.purchaseStoreProduct(monthlyPackage.product);
-            setCustomerInfo(result.customerInfo);
-            updateSubscriptionStatus(result.customerInfo);
-            return result.customerInfo;
-          }
-
-          throw new Error("No subscription product available on App Store.");
+          throw new Error("The requested promotional offer is currently unavailable on the App Store.");
         }
       } catch (error: unknown) {
         const purchaseError = error as { userCancelled?: boolean };
@@ -527,15 +796,13 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const refreshCustomerInfo = useCallback(async () => {
     try {
-      const info = await Purchases.getCustomerInfo();
-      setCustomerInfo(info);
-      updateSubscriptionStatus(info);
+      const info = await syncCustomerInfoFromServer(true);
       return info;
     } catch (error) {
       console.error("Error refreshing customer info:", error);
       throw error;
     }
-  }, [updateSubscriptionStatus]);
+  }, [syncCustomerInfoFromServer]);
 
   const presentCodeRedemption = useCallback(async (promoCode?: string) => {
     try {
