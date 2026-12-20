@@ -11,7 +11,7 @@ interface BoxTabProps {
     icon: ({ color, size }: { color: string; size: number }) => React.ReactNode;
   };
   selected?: boolean;
-  disabled?:boolean
+  disabled?: boolean
 }
 
 const BoxTab: React.FC<BoxTabProps> = ({
@@ -38,8 +38,8 @@ const BoxTab: React.FC<BoxTabProps> = ({
         color: selected
           ? theme.colors.PrimaryBlack
           : disabled
-          ? theme.colors.SecondaryGrey
-          : theme.colors.PrimaryWhite,
+            ? theme.colors.SecondaryGrey
+            : theme.colors.PrimaryWhite,
         size: 22,
       })}
       <Text
@@ -59,14 +59,15 @@ const styles = StyleSheet.create({
   box: {
     flex: 1,
     margin: 1,
-    padding: 20,
+    padding: 7,
     backgroundColor: theme.colors.backgroundSecondary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   boxText: {
+    fontSize: 12,
     color: theme.colors.textPrimary,
-    marginTop: 10,
+    marginTop: 6,
   },
   selectedBox: {
     backgroundColor: theme.colors.PrimaryGreen,

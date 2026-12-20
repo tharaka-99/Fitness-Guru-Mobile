@@ -34,6 +34,8 @@ import { createWorkout } from "@utils/services/workoutService";
 import { MealItemDto } from "@utils/types/mealPlanTypes";
 import { SubscriptionPlans } from "@utils/types/subscriptionTypes";
 import {
+  DEFAULT_SET_TECHNIQUE,
+  DEFAULT_TRAINING_INTENSITY,
   ExerciseDay,
   Exercises,
   Workout,
@@ -140,6 +142,11 @@ const useProfileSetup = () => {
                       sets: exercise.sets,
                       reps: exercise.reps,
                       rest: exercise.rest,
+                      trainingIntensity:
+                        exercise.trainingIntensity ||
+                        DEFAULT_TRAINING_INTENSITY,
+                      setTechnique:
+                        exercise.setTechnique || DEFAULT_SET_TECHNIQUE,
                     })) || [],
                 })) || [],
             };

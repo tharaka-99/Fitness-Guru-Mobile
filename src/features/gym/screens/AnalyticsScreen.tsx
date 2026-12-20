@@ -45,6 +45,12 @@ import {
   isWorkoutDayCompleted,
 } from "../hooks/useWorkoutSession";
 import { getLocalDateString } from "@utils/services/workoutSessionService";
+import { ActiveWorkoutSessionData } from "@utils/types/workoutSessionTypes";
+import {
+  buildExerciseAdditionalInfo,
+  getActiveSessionKey,
+  isExerciseInLoggedList,
+} from "../utils/workoutExerciseUtils";
 
 const AnalyticsScreen: React.FC<
   MyStackNavigatorScreenProps<"AnalyticsScreen">
@@ -188,6 +194,56 @@ const AnalyticsScreen: React.FC<
     try {
       await logWorkout(logSet);
 
+      const recordedExerciseId = selectedExercise?.exercise?._id;
+      if (recordedExerciseId && isActiveSessionForThisDay) {
+        const sessionKey = getActiveSessionKey(
+          activeSession,
+          selectedWorkoutId,
+          selectedDay
+        );
+        if (sessionKey) {
+          dispatch(
+            gymActions.markExerciseRecordedInSession({
+              sessionKey,
+              exerciseId: recordedExerciseId,
+            })
+          );
+        }
+
+        queryClient.setQueryData<ActiveWorkoutSessionData | null>(
+          ["activeWorkoutSession"],
+          (prev) => {
+            if (!prev) return prev;
+            const existing = Array.isArray(prev.loggedExercises)
+              ? prev.loggedExercises
+              : [];
+            let found = false;
+            const updated = existing.map((entry) => {
+              if (typeof entry === "string") {
+                if (entry === recordedExerciseId) found = true;
+                return entry;
+              }
+              if (
+                entry &&
+                typeof entry === "object" &&
+                (entry.exerciseId === recordedExerciseId ||
+                  (entry as any)._id === recordedExerciseId)
+              ) {
+                found = true;
+                return { ...entry, isLogged: true };
+              }
+              return entry;
+            });
+            return {
+              ...prev,
+              loggedExercises: found
+                ? updated
+                : [...updated, recordedExerciseId],
+            };
+          }
+        );
+      }
+
       Toast.show({
         type: "success",
         text1: "Exercise logs updated!",
@@ -217,10 +273,10 @@ const AnalyticsScreen: React.FC<
   // 1. Check if the exercise was already logged in the current active session
   const isExerciseLoggedinActiveSession = Boolean(
     isActiveSessionForThisDay &&
-    activeSession?.loggedExercises?.some((item: any) => {
-      const id = typeof item === "string" ? item : item?.exerciseId || item?._id;
-      return id === selectedExercise?.exercise?._id;
-    })
+    isExerciseInLoggedList(
+      activeSession?.loggedExercises,
+      selectedExercise?.exercise?._id
+    )
   );
 
   // 2. Check if logged on today's date OR on the session start date
@@ -291,7 +347,7 @@ const AnalyticsScreen: React.FC<
                   selected={selectedBox === "Box1"}
                   icon={{
                     icon: ({ color, size }) => (
-                      <Dumbbell color={color} size={size + 1} />
+                      <Dumbbell color={color} size={size} />
                     ),
                   }}
                 />
@@ -303,7 +359,7 @@ const AnalyticsScreen: React.FC<
                   disabled={isLogSetsDisabled}
                   icon={{
                     icon: ({ color, size }) => (
-                      <Edit color={color} size={size + 1} />
+                      <Edit color={color} size={size} />
                     ),
                   }}
                 />
@@ -314,7 +370,7 @@ const AnalyticsScreen: React.FC<
                   selected={selectedBox === "Box3"}
                   icon={{
                     icon: ({ color, size }) => (
-                      <BarChart3 color={color} size={size + 1} />
+                      <BarChart3 color={color} size={size} />
                     ),
                   }}
                 />
@@ -328,20 +384,8 @@ const AnalyticsScreen: React.FC<
                     workoutName: selectedExercise?.exercise?.name,
                     description: selectedExercise?.exercise?.description,
                     image: selectedExercise?.exercise?.url || sampleImage,
-                    additionalInfo: [
-                      {
-                        title: "Sets",
-                        value: selectedExercise?.sets?.toString(),
-                      },
-                      {
-                        title: "Reps",
-                        value: selectedExercise?.reps.toString(),
-                      },
-                      {
-                        title: "Rest",
-                        value: `${selectedExercise?.rest} sec`,
-                      },
-                    ],
+                    additionalInfo:
+                      buildExerciseAdditionalInfo(selectedExercise),
                   }}
                 />
               )}

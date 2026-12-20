@@ -11,7 +11,12 @@ import SelectDropdown from "react-native-select-dropdown";
 import Box from "@components/atoms/Box";
 import Text from "@components/atoms/Text";
 import { constants, theme } from "@utils/styles/theme";
-import { Exercises, SearchExercises } from "@utils/types/types";
+import {
+  DEFAULT_SET_TECHNIQUE,
+  DEFAULT_TRAINING_INTENSITY,
+  Exercises,
+  SearchExercises,
+} from "@utils/types/types";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface Props {
@@ -23,6 +28,9 @@ interface Props {
 }
 
 const loadingGif = require("assets/loading_gif.gif");
+const REST_MINUTE_OPTIONS = Array.from({ length: 20 }, (_, i) =>
+  ((i + 1) * 0.5).toString()
+);
 
 const AddWorkoutSheet: React.FC<Props> = ({
   image,
@@ -55,6 +63,8 @@ const AddWorkoutSheet: React.FC<Props> = ({
         sets,
         reps,
         rest,
+        trainingIntensity: DEFAULT_TRAINING_INTENSITY,
+        setTechnique: DEFAULT_SET_TECHNIQUE,
         url: workoutName.url,
       };
       onAddWorkout(exercise);
@@ -147,13 +157,13 @@ const AddWorkoutSheet: React.FC<Props> = ({
 
             <Box flexDirection="row" gap="sm" alignItems="center">
               <Box minWidth="25%">
-                <Text variant="md">Rest Time (s)</Text>
+                <Text variant="md">Rest Time (min)</Text>
               </Box>
               <DropDown
-                data={[...Array(50).keys()].map((i) =>
-                  ((i + 1) * 15).toString()
-                )}
-                onSelect={(i) => setRest(Number(i))}
+                data={REST_MINUTE_OPTIONS}
+                onSelect={(selectedMinutes) =>
+                  setRest(Math.round(Number(selectedMinutes) * 60))
+                }
               />
             </Box>
           </Box>

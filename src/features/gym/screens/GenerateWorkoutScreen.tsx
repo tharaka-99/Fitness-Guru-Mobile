@@ -22,6 +22,8 @@ import {
 } from "@utils/services/workoutService";
 import { theme } from "@utils/styles/theme";
 import {
+  DEFAULT_SET_TECHNIQUE,
+  DEFAULT_TRAINING_INTENSITY,
   ExerciseDay,
   Exercises,
   Workout,
@@ -77,6 +79,9 @@ const GenerateWorkoutScreen: React.FC<
               sets: exerciseData.sets,
               reps: exerciseData.reps,
               rest: exerciseData.rest,
+              trainingIntensity:
+                exerciseData.trainingIntensity || DEFAULT_TRAINING_INTENSITY,
+              setTechnique: exerciseData.setTechnique || DEFAULT_SET_TECHNIQUE,
               description: exerciseData.description,
               url: exerciseData.exercise.url,
             };
@@ -187,6 +192,9 @@ const GenerateWorkoutScreen: React.FC<
             sets: exercise.sets,
             reps: exercise.reps,
             rest: exercise.rest,
+            trainingIntensity:
+              exercise.trainingIntensity || DEFAULT_TRAINING_INTENSITY,
+            setTechnique: exercise.setTechnique || DEFAULT_SET_TECHNIQUE,
           })),
       })),
     };

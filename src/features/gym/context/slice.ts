@@ -25,6 +25,10 @@ export interface InitialState {
   days: Workout;
   selectedGeneralDay: number;
   selectedExercise: Exercises;
+  recordedSessionExercises: {
+    sessionKey: string | null;
+    exerciseIds: string[];
+  };
   //
   selectedMealType: MealType;
   selectedMealPlanType: MealPlanType;
@@ -62,9 +66,15 @@ export const initialState: InitialState = {
     reps: 0,
     rest: 0,
     sets: 0,
+    trainingIntensity: "",
+    setTechnique: "",
     _id: "",
     description: "",
     url: "",
+  },
+  recordedSessionExercises: {
+    sessionKey: null,
+    exerciseIds: [],
   },
   //
   selectedMealType: MealType.Breakfast,
@@ -115,6 +125,31 @@ export const gymSlice = createSlice({
     },
     setSelectedExercise(state, action: PayloadAction<Exercises>) {
       state.selectedExercise = action.payload;
+    },
+    markExerciseRecordedInSession(
+      state,
+      action: PayloadAction<{ sessionKey: string; exerciseId: string }>
+    ) {
+      const { sessionKey, exerciseId } = action.payload;
+      if (!sessionKey || !exerciseId) return;
+
+      if (state.recordedSessionExercises.sessionKey !== sessionKey) {
+        state.recordedSessionExercises = {
+          sessionKey,
+          exerciseIds: [exerciseId],
+        };
+        return;
+      }
+
+      if (!state.recordedSessionExercises.exerciseIds.includes(exerciseId)) {
+        state.recordedSessionExercises.exerciseIds.push(exerciseId);
+      }
+    },
+    clearRecordedSessionExercises(state) {
+      state.recordedSessionExercises = {
+        sessionKey: null,
+        exerciseIds: [],
+      };
     },
     addDay(state) {
       const dayNumber = state.days.exerciseDays.length + 1;

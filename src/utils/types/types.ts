@@ -107,6 +107,9 @@ export interface ClientInfo {
   isInjured: boolean;
 }
 //
+export const DEFAULT_TRAINING_INTENSITY = "Standard";
+export const DEFAULT_SET_TECHNIQUE = "Straight Set";
+
 export interface Exercises {
   _id?: string;
   order: number;
@@ -114,6 +117,8 @@ export interface Exercises {
   sets: number;
   reps: number;
   rest: number;
+  trainingIntensity?: string;
+  setTechnique?: string;
   description?: string;
   url?: string;
   type?: WorkoutType;
@@ -126,6 +131,8 @@ export interface DefaultExercise {
   sets: number;
   reps: number;
   rest: number;
+  trainingIntensity?: string;
+  setTechnique?: string;
   description?: string;
   imageUrl?: string;
 }

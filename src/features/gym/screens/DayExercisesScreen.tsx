@@ -29,6 +29,7 @@ import AddWorkoutSheet from "../components/AddWorkoutSheet";
 import WorkoutListItem from "../components/WorkoutListItem";
 import WorkoutSuggestionCard from "../components/WorkoutSuggestionCard";
 import { gymActions } from "../context/slice";
+import { formatExerciseSummary } from "../utils/workoutExerciseUtils";
 import { ArrowLeft, Trash2, CircleX } from "lucide-react-native";
 
 // const sampleImage = "https://gymvisual.com/img/p/2/0/3/0/7/20307.gif";
@@ -49,7 +50,7 @@ const ExerciseItem = memo(
     isActive: boolean;
     onRemove: (index: number) => void;
   }) => {
-    const description = `${item.sets} Sets | ${item.reps} Reps | ${item.rest} Rest`;
+    const description = formatExerciseSummary(item.sets, item.reps, item.rest);
     const imageUrl = item.exercise.url ? item.exercise.url : sampleImage;
 
     const renderRightActions = useCallback(

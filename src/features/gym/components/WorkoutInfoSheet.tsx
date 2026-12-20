@@ -25,6 +25,8 @@ interface Props {
 
 const WorkoutInfoSheet: React.FC<Props> = ({ bottomSheetRef, workoutInfo }) => {
   const { workoutName, description, image, additionalInfo } = workoutInfo;
+  const visibleAdditionalInfo =
+    additionalInfo?.filter((item) => Boolean(item?.value)) ?? [];
 
   const sheetBackDrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -76,18 +78,18 @@ const WorkoutInfoSheet: React.FC<Props> = ({ bottomSheetRef, workoutInfo }) => {
           <Text variant="xlBold">{workoutName}</Text>
 
           <Box
-            gap="base"
+            gap="sm"
             flexWrap="wrap"
             flexDirection="row"
             alignItems="center"
             justifyContent="center"
           >
-            {additionalInfo?.map(({ title, value }, index) => (
+            {visibleAdditionalInfo.map(({ title, value }, index) => (
               <Box
-                px="lg"
+                px="md"
                 py="base"
-                width="30%"
-                key={index}
+                minWidth={95}
+                key={`${title}-${index}`}
                 borderRadius="sm"
                 style={{ gap: -4 }}
                 alignItems="center"

@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Image } from "react-native";
-import { Check } from "lucide-react-native";
+import { CheckCircle2 } from "lucide-react-native";
 
 import { PAGE_WIDTH } from "@components/app/PageWrapper";
 import Box from "@components/atoms/Box";
@@ -18,7 +18,7 @@ interface WorkoutListItemProps {
 const IMAGE_SIZE = 65;
 
 const WorkoutListItem: React.FC<WorkoutListItemProps> = React.memo(
-  ({ image, title, description, theme = "standard" }) => {
+  ({ image, title, description, theme = "standard", isLogged = false }) => {
     const isThemeGreen = theme === "green";
 
     return (
@@ -52,25 +52,37 @@ const WorkoutListItem: React.FC<WorkoutListItemProps> = React.memo(
         </Box>
         <Box
           flex={1}
-          alignItems="flex-start"
-          justifyContent="center"
+          flexDirection="row"
+          alignItems="center"
+          justifyContent="space-between"
           borderBottomWidth={isThemeGreen ? 0 : 0.5}
           borderBottomColor="textSecondary"
         >
-          <Text
-            variant="mdBold"
-            numberOfLines={1}
-            color={isThemeGreen ? "PrimaryBlack" : "textPrimary"}
-            style={{ textTransform: "capitalize" }}
-          >
-            {title}
-          </Text>
-          <Text
-            numberOfLines={1}
-            color={isThemeGreen ? "PrimaryGrey" : "textSecondary"}
-          >
-            {description}
-          </Text>
+          <Box flex={1} alignItems="flex-start" justifyContent="center">
+            <Text
+              variant="mdBold"
+              numberOfLines={1}
+              color={isThemeGreen ? "PrimaryBlack" : "textPrimary"}
+              style={{ textTransform: "capitalize" }}
+            >
+              {title}
+            </Text>
+            <Text
+              numberOfLines={1}
+              color={isThemeGreen ? "PrimaryGrey" : "textSecondary"}
+            >
+              {description}
+            </Text>
+          </Box>
+          {isLogged && (
+            <Box ml="sm" justifyContent="center" alignItems="center">
+              <CheckCircle2
+                size={22}
+                color={appTheme.colors.PrimaryBlack}
+                fill={appTheme.colors.PrimaryGreen}
+              />
+            </Box>
+          )}
         </Box>
       </Box>
     );

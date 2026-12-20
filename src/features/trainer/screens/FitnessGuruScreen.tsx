@@ -288,7 +288,6 @@ const FitnessGuruScreen: React.FC<MyTabNavigatorScreenProps<"FitnessGuru">> = ({
   const isPending = fitnessGuruRequest?.status === "Pending";
   const hasActivePlans =
     (filteredWorkout?.length ?? 0) > 0 || (filteredMeal?.length ?? 0) > 0;
-  console.log("hasActivePlans", hasActivePlans);
   return (
     <PageWrapper noPadding>
       <Box px={"md"}>

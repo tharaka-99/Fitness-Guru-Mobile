@@ -29,6 +29,12 @@ import {
   isWorkoutDayCompleted,
 } from "../hooks/useWorkoutSession";
 import { getLocalDateString } from "@utils/services/workoutSessionService";
+import {
+  formatExerciseSummary,
+  formatRestTimeMinutes,
+  getActiveSessionKey,
+  isExerciseInLoggedList,
+} from "../utils/workoutExerciseUtils";
 
 const isPremiumUser = true;
 
@@ -55,6 +61,7 @@ const WorkoutListScreen: React.FC<
     selectedWorkout,
     selectedGeneralDay,
     defaultWorkouts,
+    recordedSessionExercises,
   } = useSelector((state: any) => state["feature/gym"]);
 
   // Server-authoritative queries and mutations
@@ -112,19 +119,58 @@ const WorkoutListScreen: React.FC<
 
   const isSessionInProgress = Boolean(
     !isSessionDisabled &&
-      activeSession &&
-      (activeSession.workoutId ||
-        activeSession.exerciseDay != null ||
-        activeSession._id) &&
-      activeSession.status &&
-      activeSession.status !== "completed"
+    activeSession &&
+    (activeSession.workoutId ||
+      activeSession.exerciseDay != null ||
+      activeSession._id) &&
+    activeSession.status &&
+    activeSession.status !== "completed"
   );
   const isActiveSession = Boolean(
     !isSessionDisabled &&
-      isSessionInProgress &&
-      activeSession?.exerciseDay === selectedDay &&
-      (activeSession?.workoutId === currentWorkoutId ||
-        !activeSession?.workoutId)
+    isSessionInProgress &&
+    activeSession?.exerciseDay === selectedDay &&
+    (activeSession?.workoutId === currentWorkoutId ||
+      !activeSession?.workoutId)
+  );
+
+  const activeSessionKey = isActiveSession
+    ? getActiveSessionKey(activeSession, currentWorkoutId, selectedDay)
+    : null;
+
+  const isExerciseRecordedInCurrentSession = useCallback(
+    (exerciseId?: string, itemId?: string): boolean => {
+      if (!isActiveSession) return false;
+
+      if (
+        isExerciseInLoggedList(
+          activeSession?.loggedExercises,
+          exerciseId,
+          itemId
+        )
+      ) {
+        return true;
+      }
+
+      if (
+        activeSessionKey &&
+        recordedSessionExercises?.sessionKey === activeSessionKey
+      ) {
+        return Boolean(
+          (exerciseId &&
+            recordedSessionExercises.exerciseIds?.includes(exerciseId)) ||
+          (itemId && recordedSessionExercises.exerciseIds?.includes(itemId))
+        );
+      }
+
+      return false;
+    },
+    [
+      isActiveSession,
+      activeSession?.loggedExercises,
+      activeSessionKey,
+      recordedSessionExercises,
+    ]
   );
 
   // Ready to complete when status is ready_to_complete or logged exercises equal total
@@ -153,6 +199,9 @@ const WorkoutListScreen: React.FC<
         exerciseDay: selectedDay,
       },
       {
+        onSuccess: () => {
+          store.dispatch(gymActions.clearRecordedSessionExercises());
+        },
         onSettled: () => {
           setStartModalVisible(false);
         },
@@ -169,6 +218,7 @@ const WorkoutListScreen: React.FC<
       { sessionStartDate },
       {
         onSuccess: () => {
+          store.dispatch(gymActions.clearRecordedSessionExercises());
           navigation.navigate("FitnessGuru" as any);
         },
       }
@@ -219,16 +269,17 @@ const WorkoutListScreen: React.FC<
         {selectedWorkout.WorkoutType === WorkoutType.Default ? (
           <FlatList
             data={filteredGeneralExercises}
+            extraData={[activeSession?.loggedExercises, recordedSessionExercises]}
             showsVerticalScrollIndicator={false}
             keyExtractor={({ _id }) => String(_id)}
             contentContainerStyle={{ gap: theme.spacing.sm }}
             renderItem={({ item }) => {
               const { exercise, reps, rest, sets, _id } = item;
-              const description = `${sets} Sets | ${reps} Reps | ${rest} Rest`;
-              const isLogged = activeSession?.loggedExercises?.some((log: any) => {
-                const id = typeof log === "string" ? log : log?.exerciseId || log?._id;
-                return id === exercise?._id || id === _id;
-              });
+              const description = formatExerciseSummary(sets, reps, rest);
+              const isLogged = isExerciseRecordedInCurrentSession(
+                exercise?._id,
+                _id
+              );
               return (
                 <TouchableOpacity
                   onPress={() => handleGeneralWorkoutItemPress(item)}
@@ -248,16 +299,17 @@ const WorkoutListScreen: React.FC<
         ) : (
           <FlatList
             data={filteredExercises}
+            extraData={[activeSession?.loggedExercises, recordedSessionExercises]}
             showsVerticalScrollIndicator={false}
             keyExtractor={({ _id }) => String(_id)}
             contentContainerStyle={{ gap: theme.spacing.sm }}
             renderItem={({ item }) => {
               const { exercise, reps, rest, sets, _id } = item;
-              const description = `${sets} Sets | ${reps} Reps | ${rest} Rest`;
-              const isLogged = activeSession?.loggedExercises?.some((log: any) => {
-                const id = typeof log === "string" ? log : log?.exerciseId || log?._id;
-                return id === exercise?._id || id === _id;
-              });
+              const description = formatExerciseSummary(sets, reps, rest);
+              const isLogged = isExerciseRecordedInCurrentSession(
+                exercise?._id,
+                _id
+              );
               return (
                 <TouchableOpacity
                   onPress={() => handleWorkoutItemPress(item)}
@@ -395,9 +447,8 @@ const WorkoutListScreen: React.FC<
                     color="textSecondary"
                     style={{ textAlign: "center", marginTop: theme.spacing.sm }}
                   >
-                    {`Record all exercises to complete Day ${
-                      activeSession?.exerciseDay ?? ""
-                    }`}
+                    {`Record all exercises to complete Day ${activeSession?.exerciseDay ?? ""
+                      }`}
                   </Text>
                 )}
               </Box>
@@ -410,10 +461,9 @@ const WorkoutListScreen: React.FC<
                 backgroundColor="SecondaryGrey"
                 borderRadius="sm"
               >
-                <Text variant="mdBold" color="PrimaryBlack">
-                  {`LOCKED (Day ${
-                    activeSession?.exerciseDay ?? ""
-                  } In Progress)`}
+                <Text variant="md" color="PrimaryBlack">
+                  {`LOCKED (Day ${activeSession?.exerciseDay ?? ""
+                    } In Progress)`}
                 </Text>
               </Box>
             )}
@@ -520,7 +570,7 @@ const WorkoutListScreen: React.FC<
                 },
                 {
                   title: "Rest",
-                  value: `${selectedGeneralWorkoutInfo?.rest} sec`,
+                  value: formatRestTimeMinutes(selectedGeneralWorkoutInfo?.rest),
                 },
               ],
             }}
@@ -535,7 +585,10 @@ const WorkoutListScreen: React.FC<
               additionalInfo: [
                 { title: "Sets", value: selectedWorkoutInfo?.sets?.toString() },
                 { title: "Reps", value: selectedWorkoutInfo?.reps?.toString() },
-                { title: "Rest", value: `${selectedWorkoutInfo?.rest} sec` },
+                {
+                  title: "Rest",
+                  value: formatRestTimeMinutes(selectedWorkoutInfo?.rest),
+                },
               ],
             }}
           />
