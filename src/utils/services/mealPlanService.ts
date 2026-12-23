@@ -1,8 +1,8 @@
 import api from '@utils/http/request';
+import { resolveMealItemNutrition } from '@utils/mealNutritionUtils';
 import {
   CreateMealPlanDto,
   MealItem,
-  MealItemID,
   MealPlan,
   MealPlanNutrition,
 } from '@utils/types/mealPlanTypes';
@@ -15,19 +15,18 @@ interface ApiResponse<T> {
 
 /**
  * Calculates nutritional breakdown for a meal plan following Fitness Guru Calorie Bar Logic:
- * Step 1: Calculate total macronutrients:
- *   Item nutrient total = Nutrient value from DB * (Assigned quantity / Unit amount)
- *   Sum across all items to get total Carbs (g), Fats (g), and Protein (g).
- * Step 2: Convert macronutrients to calories:
+ * Step 1: Resolve each item's serving unit (gramEquivalent) and effective grams, then scale
+ *   macronutrients and calories using `unitAmount` (default 100 g):
+ *   Multiplier = (Count * Gram Equivalent) / Unit Amount
+ *   Item Calories = calPerUnit * Multiplier (falling back to 4/9/4 macro sum if calPerUnit <= 0)
+ * Step 2: Convert total macronutrients to macro calories for the macro distribution bar:
  *   Carbs Calories = Total Carbs (g) * 4
  *   Fats Calories = Total Fats (g) * 9
  *   Protein Calories = Total Protein (g) * 4
- * Step 3: Calculate total calories:
- *   Total Calories = Carbs Calories + Fats Calories + Protein Calories
- * Step 4: Divide the calorie bar:
- *   Carbs % = (Carbs Calories / Total Calories) * 100
- *   Fats % = (Fats Calories / Total Calories) * 100
- *   Protein % = (Protein Calories / Total Calories) * 100
+ * Step 3: Divide the calorie bar across macro calorie shares:
+ *   Carbs % = (Carbs Calories / Macro Calories) * 100
+ *   Fats % = (Fats Calories / Macro Calories) * 100
+ *   Protein % = (Protein Calories / Macro Calories) * 100
  */
 export const calculateMealItemsNutrition = (
   items?: MealItem[] | null
@@ -47,6 +46,7 @@ export const calculateMealItemsNutrition = (
     };
   }
 
+  let totalCalories = 0;
   let totalCarbs = 0;
   let totalFats = 0;
   let totalProtein = 0;
@@ -54,39 +54,27 @@ export const calculateMealItemsNutrition = (
   items.forEach((item) => {
     if (!item) return;
 
-    const mealItemId =
-      typeof item.mealItemId === 'object' && item.mealItemId !== null
-        ? item.mealItemId
-        : (item as unknown as MealItemID);
-
-    const count = Number(item.count) || 0;
-    const rawUnitAmount = Number(mealItemId?.unitAmount);
-    const unitAmount = rawUnitAmount > 0 ? rawUnitAmount : 100;
-    const multiplier = count / unitAmount;
-
-    const carbs = (Number(mealItemId?.carbs) || 0) * multiplier;
-    const fats = (Number(mealItemId?.fats) || 0) * multiplier;
-    const protein = (Number(mealItemId?.protein) || 0) * multiplier;
-
-    totalCarbs += carbs;
-    totalFats += fats;
-    totalProtein += protein;
+    const resolved = resolveMealItemNutrition(item);
+    totalCalories += resolved.calories;
+    totalCarbs += resolved.carbs;
+    totalFats += resolved.fats;
+    totalProtein += resolved.protein;
   });
 
   const carbsCalories = totalCarbs * 4;
   const fatsCalories = totalFats * 9;
   const proteinCalories = totalProtein * 4;
 
-  const totalCalories = carbsCalories + fatsCalories + proteinCalories;
+  const macroCalories = carbsCalories + fatsCalories + proteinCalories;
 
   let carbsPercent = 0;
   let fatsPercent = 0;
   let proteinPercent = 0;
 
-  if (totalCalories > 0) {
-    carbsPercent = (carbsCalories / totalCalories) * 100;
-    fatsPercent = (fatsCalories / totalCalories) * 100;
-    proteinPercent = (proteinCalories / totalCalories) * 100;
+  if (macroCalories > 0) {
+    carbsPercent = (carbsCalories / macroCalories) * 100;
+    fatsPercent = (fatsCalories / macroCalories) * 100;
+    proteinPercent = (proteinCalories / macroCalories) * 100;
   }
 
   return {

@@ -54,7 +54,7 @@ const WorkoutInfoCard: React.FC<Props> = ({ workoutInfo }) => {
   }, [description]);
 
   return (
-    <Box width="100%" pb="lg" gap="sm">
+    <Box width="100%" pb="lg" gap="md">
       {/* Hero Exercise Image Card */}
       <Box
         width="100%"
@@ -179,7 +179,7 @@ const WorkoutInfoCard: React.FC<Props> = ({ workoutInfo }) => {
 
       {/* How to Perform Section */}
       {instructionSteps.length > 0 && (
-        <Box gap="sm" mt="xs">
+        <Box gap="sm">
           <Box flexDirection="row" alignItems="center" gap="sm">
             <Box
               width={4}

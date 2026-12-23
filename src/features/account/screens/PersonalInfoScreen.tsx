@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from "react";
-import { View, Image, TouchableOpacity, ActivityIndicator, ScrollView } from "react-native";
+import { Image, TouchableOpacity, ScrollView } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import PageHeader from "@components/app/header/PageHeader";
 import PageWrapper from "@components/app/PageWrapper";
 import Box from "@components/atoms/Box";
 import Text from "@components/atoms/Text";
-import { store } from "@/store";
 import { capitalizeString } from "@utils/helpers";
 import Button from "@components/atoms/Button";
 import { uploadProfileImage } from "@utils/services/authServices";
@@ -13,8 +12,63 @@ import Toast from "react-native-toast-message";
 import { authActions } from "@features/auth/context/slice";
 import { useSelector, useDispatch } from "react-redux";
 import { useNavigation } from "@react-navigation/native";
-import { ArrowLeft } from "lucide-react-native";
-import { theme } from "@utils/styles/theme";
+import { ArrowLeft, Camera, Mail, MapPin, Phone, User } from "lucide-react-native";
+import { constants, theme } from "@utils/styles/theme";
+
+interface DetailItem {
+  label: string;
+  value: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+}
+
+interface DetailSectionProps {
+  title: string;
+  items: DetailItem[];
+}
+
+const DetailSection: React.FC<DetailSectionProps> = ({ title, items }) => (
+  <Box width="100%" mb="md">
+    <Text variant="lgBold" color="textPrimary" mb="base">
+      {title}
+    </Text>
+    <Box backgroundColor="backgroundSecondary" borderRadius="sm" px="md">
+      {items.map((item, index) => {
+        const IconComponent = item.icon;
+        const isLast = index === items.length - 1;
+
+        return (
+          <Box
+            key={item.label}
+            flexDirection="row"
+            alignItems="center"
+            gap="md"
+            py="sm"
+            style={
+              isLast
+                ? undefined
+                : {
+                  borderBottomWidth: 1,
+                  borderBottomColor: theme.colors.borderSecondary,
+                }
+            }
+          >
+            <Box width={28} alignItems="center" justifyContent="center">
+              <IconComponent size={22} color={theme.colors.PrimaryGreen} />
+            </Box>
+            <Box flex={1}>
+              <Text variant="xs" color="textSecondary" mb="xs">
+                {item.label}
+              </Text>
+              <Text variant="md" color="textPrimary">
+                {item.value}
+              </Text>
+            </Box>
+          </Box>
+        );
+      })}
+    </Box>
+  </Box>
+);
 
 const PersonalInfoScreen: React.FC = () => {
   const dispatch = useDispatch();
@@ -120,8 +174,46 @@ const PersonalInfoScreen: React.FC = () => {
     }
   };
 
+  const fullName =
+    capitalizeString(
+      [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim()
+    ) || "User";
+
+  const sections: DetailSectionProps[] = [
+    {
+      title: "Contact details",
+      items: [
+        {
+          label: "Email",
+          value: user?.email || "Not provided",
+          icon: Mail,
+        },
+        {
+          label: "Mobile number",
+          value: user?.mobileNumber || "Not provided",
+          icon: Phone,
+        },
+      ],
+    },
+    {
+      title: "Personal details",
+      items: [
+        {
+          label: "City",
+          value: capitalizeString(user?.city || "Not provided"),
+          icon: MapPin,
+        },
+        {
+          label: "Gender",
+          value: capitalizeString(user?.gender || "Not provided"),
+          icon: User,
+        },
+      ],
+    },
+  ];
+
   return (
-    <PageWrapper >
+    <PageWrapper>
       <PageHeader
         title="Profile"
         leftComponent={
@@ -136,23 +228,47 @@ const PersonalInfoScreen: React.FC = () => {
         }
       />
       <Box flex={1}>
-        <ScrollView overScrollMode="never" showsVerticalScrollIndicator={false} style={{ width: "100%" }} contentContainerStyle={{ alignItems: "center", paddingBottom: 30 }}>
+        <ScrollView
+          overScrollMode="never"
+          showsVerticalScrollIndicator={false}
+          style={{ width: "100%" }}
+          contentContainerStyle={{ alignItems: "center", paddingTop: 12, paddingBottom: 30 }}
+        >
           {/* Profile Image Section */}
           <TouchableOpacity
+            activeOpacity={constants.activeOpacity}
             onPress={handleImagePick}
-            style={{ display: "flex", alignItems: "center" }}
+            style={{ position: "relative", alignItems: "center", justifyContent: "center" }}
           >
             <Image
               source={profileImage ? { uri: profileImage } : defaultImage}
-              style={{ width: 140, height: 140, borderRadius: 100 }}
+              style={{ width: 120, height: 120, borderRadius: 60 }}
             />
-            <Text mt="xs" color="PrimaryGreen">
-              Change Profile Picture
-            </Text>
+            <Box
+              position="absolute"
+              bottom={0}
+              right={0}
+              width={36}
+              height={36}
+              borderRadius="full"
+              backgroundColor="PrimaryGreen"
+              alignItems="center"
+              justifyContent="center"
+              style={{
+                borderWidth: 2.5,
+                borderColor: theme.colors.PrimaryBlack,
+              }}
+            >
+              <Camera size={18} color={theme.colors.PrimaryBlack} strokeWidth={2.2} />
+            </Box>
           </TouchableOpacity>
 
+          <Text variant="xlBold" color="textPrimary" textAlign="center" mt="md" mb="xl">
+            {fullName}
+          </Text>
+
           {newImageUri && (
-            <Box width={"50%"} height={"2%"} m="base">
+            <Box width="55%" mb="md">
               <Button
                 onPress={handleSave}
                 title="Save Changes"
@@ -162,40 +278,16 @@ const PersonalInfoScreen: React.FC = () => {
             </Box>
           )}
 
-          <Box width="100%" mt="2xl" mb="xl">
-            <Text variant="xl" fontWeight="bold" textAlign="center" mb="md">
-              Personal Information
-            </Text>
-
-            {[
-              { label: "User Name", value: capitalizeString(user?.firstName + " " + user?.lastName) },
-              { label: "Email", value: user?.email },
-              { label: "Mobile Number", value: user?.mobileNumber },
-              { label: "City", value: capitalizeString(user?.city || "Not provided") },
-              { label: "Gender", value: capitalizeString(user?.gender || "Not provided") },
-              { label: "User Goal", value: capitalizeString(user?.fitnessInfo?.goal ?? "Your goal") },
-              { label: "Injured", value: user?.isInjured ? "Yes" : "No" },
-            ].map((item, index) => (
-              <Box
-                key={index}
-                flexDirection="row"
-                justifyContent="space-between"
-                alignItems="center"
-                paddingVertical="md"
-                style={{ borderBottomWidth: 1, borderBottomColor: theme.colors.SecondaryGrey + '20' }}
-              >
-                <Text color="SecondaryGrey" variant="md">
-                  {item.label}
-                </Text>
-                <Text variant="md" fontWeight="bold">
-                  {item.value}
-                </Text>
-              </Box>
-            ))}
-          </Box>
+          {sections.map((section) => (
+            <DetailSection
+              key={section.title}
+              title={section.title}
+              items={section.items}
+            />
+          ))}
         </ScrollView>
       </Box>
-    </PageWrapper >
+    </PageWrapper>
   );
 };
 

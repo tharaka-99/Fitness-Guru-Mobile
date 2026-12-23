@@ -463,10 +463,28 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
         if (!apiKey) return;
 
-        Purchases.configure({
-          apiKey,
-          appUserID: user?._id || undefined,
-        });
+        // Configure the SDK only ONCE per native process. Re-calling configure()
+        // (e.g. when user._id changes or this effect re-runs) creates a new
+        // native BillingWrapper and detaches the old one, which causes:
+        // "Error connecting to billing client to display in-app messages:
+        //  BillingWrapper is not attached to a listener".
+        // User changes are handled with logIn/logOut instead.
+        const alreadyConfigured = await Purchases.isConfigured();
+        const targetUserId = user?._id || null;
+
+        if (!alreadyConfigured) {
+          Purchases.configure({
+            apiKey,
+            appUserID: targetUserId ?? undefined,
+          });
+        } else if (targetUserId) {
+          const currentUserId = await Purchases.getAppUserID();
+          if (currentUserId !== targetUserId) {
+            await Purchases.logIn(targetUserId);
+          }
+        } else if (!(await Purchases.isAnonymous())) {
+          await Purchases.logOut();
+        }
 
         const [info, offers] = await Promise.all([
           Purchases.getCustomerInfo(),

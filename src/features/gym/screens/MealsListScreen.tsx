@@ -13,6 +13,7 @@ import {
   getMealPlan,
   calculateMealItemsNutrition,
 } from "@utils/services/mealPlanService";
+import { resolveMealItemNutrition } from "@utils/mealNutritionUtils";
 import { theme } from "@utils/styles/theme";
 import {
   MealItem,
@@ -198,7 +199,6 @@ const MealsListScreen: React.FC<MyStackNavigatorScreenProps<"MealsList">> = ({
           </Box>
         }
         renderItem={({ item, index }) => {
-          const { count = 0 } = item || {};
           const mealItemId =
             item &&
             typeof item.mealItemId === "object" &&
@@ -206,37 +206,21 @@ const MealsListScreen: React.FC<MyStackNavigatorScreenProps<"MealsList">> = ({
               ? item.mealItemId
               : null;
 
-          const unit = mealItemId?.unit || item?.unit || "";
           const name = mealItemId?.name || item?.name || "Unknown Item";
           const url =
             mealItemId?.imageUrl || mealItemId?.url || item?.url || "";
           const id = mealItemId?._id || item?._id || String(index);
-          const description = `${count} ${unit}`;
-
-          // Calculate item-specific calories
-          const rawUnitAmount = Number(
-            mealItemId?.unitAmount ?? item?.unitAmount
-          );
-          const unitAmount = rawUnitAmount > 0 ? rawUnitAmount : 100;
-          const multiplier = (Number(count) || 0) / unitAmount;
-          const itemCarbs = (Number(mealItemId?.carbs) || 0) * multiplier;
-          const itemFats = (Number(mealItemId?.fats) || 0) * multiplier;
-          const itemProtein = (Number(mealItemId?.protein) || 0) * multiplier;
-          const calculatedCals = itemCarbs * 4 + itemFats * 9 + itemProtein * 4;
-          const calPerUnit =
-            Number(mealItemId?.calPerUnit ?? item?.calPerUnit) || 0;
-          const itemCalories =
-            calculatedCals > 0 ? calculatedCals : calPerUnit * multiplier;
+          const { calories, quantityDisplay } = resolveMealItemNutrition(item);
 
           return (
             <MealsListItem
               key={id}
               title={name}
               image={url}
-              description={description}
+              description={quantityDisplay}
               unitCount={
-                itemCalories > 0
-                  ? `${Math.round(itemCalories).toLocaleString()} kcal`
+                calories > 0
+                  ? `${Math.round(calories).toLocaleString()} kcal`
                   : undefined
               }
             />

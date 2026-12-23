@@ -33,12 +33,24 @@ export interface CreateMealPlanDto {
   dinner: MealItemDto[];
 }
 //
+export interface MealItemUnit {
+  _id?: string;
+  unitName: string;
+  gramEquivalent: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+//
 export interface MealItem {
   _id?: string;
   count: number;
   mealItemId: MealItemID | null;
   name?: string;
   unit?: string;
+  unitId?: string;
+  unitName?: string;
+  selectedUnit?: string | MealItemUnit;
+  gramEquivalent?: number;
   calPerUnit?: number;
   unitAmount?: number;
   selected?: boolean;
@@ -67,6 +79,7 @@ export interface MealItemID {
   carbs?: number;
   protein?: number;
   fats?: number;
+  units?: MealItemUnit[];
   selected?: boolean;
   url?: string;
   imageUrl?: string;
