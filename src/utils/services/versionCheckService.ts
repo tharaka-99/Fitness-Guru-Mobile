@@ -1,15 +1,10 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import * as Application from "expo-application";
 import VersionCheck from "react-native-version-check";
 
-
-const BUNDLE_ID = "com.fitnessguru.mobile";
-const APPLE_APP_ID = "6743677433";
-
-
-// Universal App Store & Play Store URLs (No country code in iOS URL so Apple directs user to their local storefront)
-export const IOS_STORE_URL = `https://apps.apple.com/app/id${APPLE_APP_ID}`;
-export const ANDROID_STORE_URL = `https://play.google.com/store/apps/details?id=${BUNDLE_ID}`;
+export const IOS_STORE_URL_NATIVE = `itms-apps://apps.apple.com/app/id6743677433`;
+export const IOS_STORE_URL = `https://apps.apple.com/lk/app/fitness-guru-lk/id6743677433`;
+export const ANDROID_STORE_URL = `https://play.google.com/store/apps/details?id=com.fitnessguru.mobile`;
 
 
 export interface VersionCheckResult {
@@ -19,14 +14,22 @@ export interface VersionCheckResult {
   storeUrl: string;
 }
 
+export async function openStoreLink(storeUrl?: string): Promise<void> {
+  if (Platform.OS === "ios") {
+    try {
+      await Linking.openURL(IOS_STORE_URL_NATIVE);
+      return;
+    } catch (err) {
+      console.warn("App Store app unavailable, falling back to web URL:", err);
+    }
+    await Linking.openURL(storeUrl || IOS_STORE_URL);
+    return;
+  }
 
-/**
-* Compares two semantic version strings (e.g. "1.0.7" vs "1.0.6")
-* Returns:
-*  1 if v1 > v2
-* -1 if v1 < v2
-*  0 if v1 === v2
-*/
+
+  await Linking.openURL(storeUrl || ANDROID_STORE_URL);
+}
+
 export function compareVersions(v1: string, v2: string): number {
   const parse = (v: string) =>
     (v || "")
@@ -50,15 +53,10 @@ export function compareVersions(v1: string, v2: string): number {
 }
 
 
-/**
-* Fetches latest version directly from Apple's official iTunes lookup service.
-* Avoids native module crashes and country-restriction bugs in react-native-version-check.
-*/
 async function fetchIosLatestVersion(): Promise<string | null> {
-  // 1. Try lookup by Apple App ID
   try {
     const res = await fetch(
-      `https://itunes.apple.com/lookup?id=${APPLE_APP_ID}&date=${Date.now()}`
+      `https://itunes.apple.com/lookup?id=6743677433&date=${Date.now()}`
     );
     if (res.ok) {
       const data = await res.json();
@@ -70,11 +68,9 @@ async function fetchIosLatestVersion(): Promise<string | null> {
     console.warn("Failed to fetch iOS store version by ID:", err);
   }
 
-
-  // 2. Fallback to lookup by bundleId
   try {
     const res = await fetch(
-      `https://itunes.apple.com/lookup?bundleId=${BUNDLE_ID}&date=${Date.now()}`
+      `https://itunes.apple.com/lookup?bundlecom.fitnessguru.mobileID}&date=${Date.now()}`
     );
     if (res.ok) {
       const data = await res.json();
@@ -91,9 +87,6 @@ async function fetchIosLatestVersion(): Promise<string | null> {
 }
 
 
-/**
-* Compares current app version with store version using native APIs & reliable store lookup
-*/
 export async function checkAppVersion(options?: {
   mockLatestVersion?: string;
   forceMock?: boolean;
@@ -102,7 +95,6 @@ export async function checkAppVersion(options?: {
     Application.nativeApplicationVersion ||
     VersionCheck.getCurrentVersion() ||
     "1.0.6";
-
 
   let latestVersion = currentVersion;
   const storeUrl = Platform.OS === "ios" ? IOS_STORE_URL : ANDROID_STORE_URL;
@@ -119,7 +111,7 @@ export async function checkAppVersion(options?: {
         }
       } else {
         const liveStoreVersion = await VersionCheck.getLatestVersion({
-          packageName: BUNDLE_ID,
+          packageName: "com.fitnessguru.mobile",
           ignoreRange: true,
         });
 
@@ -130,19 +122,15 @@ export async function checkAppVersion(options?: {
       }
     } catch (error) {
       console.warn("Failed to fetch live store version:", error);
-      // Fail safely to current local version so update is not falsely triggered on error
       latestVersion = currentVersion;
     }
 
-
-    // Apply mock version if explicitly provided and store check fell back or returned matches
     if (options?.mockLatestVersion && latestVersion === currentVersion) {
       latestVersion = options.mockLatestVersion;
     }
   }
 
 
-  // Determine if update is required
   let updateRequired = false;
   try {
     const updateCheck = await VersionCheck.needUpdate({
@@ -155,8 +143,6 @@ export async function checkAppVersion(options?: {
     updateRequired = compareVersions(latestVersion, currentVersion) > 0;
   }
 
-
-  // Ensure semver comparison confirms if update is needed
   if (!updateRequired && compareVersions(latestVersion, currentVersion) > 0) {
     updateRequired = true;
   }

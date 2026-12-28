@@ -12,6 +12,10 @@ import DeviceInfo from "react-native-device-info";
 import { theme } from "@utils/styles/theme";
 import Box from "@components/atoms/Box";
 import Text from "@components/atoms/Text";
+import {
+  IOS_STORE_URL,
+  openStoreLink,
+} from "@utils/services/versionCheckService";
 
 
 interface ForceUpdateModalProps {
@@ -22,11 +26,6 @@ interface ForceUpdateModalProps {
 }
 
 
-const DEFAULT_IOS_URL = "https://apps.apple.com/app/id6743677433";
-const DEFAULT_ANDROID_URL =
-  "https://play.google.com/store/apps/details?id=com.fitnessguru.mobile";
-
-
 const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({
   isVisible,
   storeUrl,
@@ -34,14 +33,6 @@ const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({
   latestVersion,
 }) => {
   const handleUpdate = async () => {
-    const targetUrl =
-      storeUrl ||
-      (Platform.OS === "ios" ? DEFAULT_IOS_URL : DEFAULT_ANDROID_URL);
-
-
-    console.log("targetUrl", targetUrl);
-
-
     try {
       const isEmulator = await DeviceInfo.isEmulator().catch(() => false);
       if (Platform.OS === "ios" && isEmulator) {
@@ -50,17 +41,18 @@ const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({
           "The Apple App Store app is not installed on iOS Simulators (Apple excludes it from all simulators).\n\nOn a physical iPhone, this opens the native App Store directly to Fitness Guru LK.",
           [
             {
-              text: "Try Safari Anyway",
-              onPress: () => Linking.openURL(targetUrl).catch(() => { }),
+              text: "Open Web Page",
+              onPress: () =>
+                Linking.openURL(storeUrl || IOS_STORE_URL).catch((err) =>
+                  console.error("Failed to open store web page:", err)
+                ),
             },
             { text: "Got it", style: "default" },
           ]
         );
         return;
       }
-
-
-      await Linking.openURL(targetUrl);
+      await openStoreLink(storeUrl);
     } catch (err) {
       console.error("Failed to open store link:", err);
     }
